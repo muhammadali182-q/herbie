@@ -1,12 +1,26 @@
 # Authorization Latency Baseline
 
-Status: **Planned.** QR-004 has no measured result or sub-second claim yet.
+Status: **Measured for the bounded QR-004 workload.**
+
+## Hosted Result
+
+[Operations run 47707463592](https://github.com/muhammadali182-q/herbie/actions/runs/47707463592)
+passed at commit `715688e001e2f6bd1fed7bbf5538cef5a438444f` on GitHub-hosted
+`ubuntu-26.04` (image `20261129.15.1`), with in-process ASGI and Compose
+PostgreSQL 16.6 on loopback. See `authorization-latency.json` in the
+[`operations-evidence`](https://github.com/muhammadali182-q/herbie/actions/runs/47707463592/artifacts/16011871186)
+artifact.
+
+At concurrency four, all 200 measured requests returned the expected status
+(50 of each), with zero errors. The 50 successful starts measured **p95
+34.96 ms** and **p99 42.65 ms**, passing the bounded p95 target of 1,000 ms.
+Reconciliation found 52 active sessions for tenant A including warm-up, and
+none for tenant B.
 
 ## Workload
 
 The bounded baseline sends `POST /api/v1/tenants/{tenant_id}/sessions` through
-the real app using in-process ASGI on GitHub-hosted Ubuntu and the Compose
-PostgreSQL 16.6 service on loopback. It seeds two synthetic tenants, each with
+the real app using in-process ASGI. It seeds two synthetic tenants, each with
 an admin, a viewer, one site and one charger. Tenant A has 52 connectors;
 tenant B has one. The pytest fixture signs JWTs before timing starts. No live
 identity provider or AWS credentials are used.

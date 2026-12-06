@@ -1,6 +1,21 @@
 # Upgrade Compatibility Baseline
 
-Status: **Planned.** QR-009 has no verified upgrade or binary rollback result.
+Status: **Measured for schema compatibility only.** Binary rollback was not tested.
+
+## Hosted Result
+
+[Operations run 47707463592](https://github.com/muhammadali182-q/herbie/actions/runs/47707463592)
+passed at commit `715688e001e2f6bd1fed7bbf5538cef5a438444f` on GitHub-hosted
+`ubuntu-26.04` (image `20261129.15.1`), with Compose PostgreSQL 16.6 and the
+current in-process ASGI build. See `upgrade-compatibility.json` in the
+[`operations-evidence`](https://github.com/muhammadali182-q/herbie/actions/runs/47707463592/artifacts/16011871186)
+artifact.
+
+The `0003_billing.sql` expansion took **54.99 ms** with one unpriced synthetic
+session active. The current app read that session, replayed the start without
+creating a new session, and rejected active charge finalization. An N-column
+SQL probe read and stopped the same session on the retained N+1 schema; the
+current app reconciled one start and one completion.
 
 ## Schema Boundary
 

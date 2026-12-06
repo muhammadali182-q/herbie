@@ -1,6 +1,6 @@
 # ADR-0008: PostgreSQL Tenant Context and Fleet Authority
 
-- Status: Proposed
+- Status: Accepted for the PostgreSQL and API boundary
 - Date: 2026-12-06
 - Deciders: H.E.R.B.I.E. project team
 - Requirements: FR-001, FR-002, FR-005, QR-011
@@ -48,3 +48,7 @@ RLS is defense against omitted predicates, not a sandbox for arbitrary SQL
 executed with the trusted app login. The broker ACL remains independent. Export,
 platform-wide audited operations, and live identity-provider validation require
 their own evidence before their requirements can be marked verified.
+
+The named criteria passed in the hosted
+[tenant isolation baseline](../evidence/tenant-isolation-baseline.md), including
+real PostgreSQL and DynamoDB Local. No platform-wide isolation claim follows.

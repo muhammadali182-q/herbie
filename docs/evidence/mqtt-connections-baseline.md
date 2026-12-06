@@ -1,6 +1,22 @@
 # MQTT Connections Baseline Evidence
 
-**Status: Planned.** No hosted run or result has been recorded.
+Status: **Measured.**
+
+## Hosted Result
+
+[MQTT load run 47708655020](https://github.com/muhammadali182-q/herbie/actions/runs/47708655020)
+passed at commit `b25509c00b37e392956591f3260870b0cf3417a2` on GitHub-hosted
+`ubuntu-24.04` x64 (image `20261129.29.1`), with Compose RabbitMQ 4.1.4 on
+loopback. See `summary.json` in the
+[`mqtt-load-connections-b25509c00b37e392956591f3260870b0cf3417a2-1`](https://github.com/muhammadali182-q/herbie/actions/runs/47708655020/artifacts/16011903621)
+artifact.
+
+All 2,000 MQTT 5 connections received a successful CONNACK and overlapped for
+the same 30-second hold, verified by post-hold PINGRESP without reconnecting.
+The three tenants held 667, 667 and 666 connections. Connect times were 43.10,
+61.40 and 84.72 ms at p50, p95 and p99 respectively. Samples with 2,000 active
+clients reported 178.4 to 183.5 MiB of Docker container memory usage, not exact
+RabbitMQ process RSS or per-connection memory.
 
 ## Verification
 
@@ -10,11 +26,11 @@ From a checkout with the workflow available on the default branch:
 gh workflow run mqtt-load-evidence.yml --ref main -f profile=connections
 ```
 
-The workflow checks out the selected SHA on `ubuntu-24.04`. Before the workflow
-is on the default branch, only a push to `test/mqtt-load-evidence` can trigger
-its bounded `smoke` profile on that SHA. Smoke is not connection-scale evidence.
-Download the `mqtt-load-connections-<sha>-<attempt>` artifact from the hosted
-run. Record the run URL, commit and runner image with any reported result.
+The workflow checks out the selected SHA on `ubuntu-24.04`. The
+`test/mqtt-load-evidence` push path runs the bounded `smoke` profile, which is
+not connection-scale evidence. For a rerun, download the hosted
+`mqtt-load-connections-<sha>-<attempt>` artifact and record the run URL, commit
+and runner image.
 
 ### Local Linux setup for all profiles
 

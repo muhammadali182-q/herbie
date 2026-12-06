@@ -884,3 +884,14 @@ row. The existing acknowledged state remains unchanged until the new version
 is acknowledged. Added a regression for the zero-watt release after version 1.
 The hosted control scenario also submits concurrent replays of the same start
 key and requires one result and a conflict for a different key on that connector.
+
+## 2026-12-07 - Hosted integrated candidate evidence
+
+The [Quality run](https://github.com/muhammadali182-q/herbie/actions/runs/47709839628)
+at `9909134869d06f3560c38c4cc2927fafd84c04e0` passed all nine jobs. It reported
+320 passing backend tests, 14 opt-in system skips in the default test step,
+and 95.72% branch-aware coverage. The separate
+[clean-stack demo](evidence/clean-stack-demo-baseline.md) passed including
+session release, charge, invoice reissue, and cleanup. The scoped
+[delivery report](delivery/report.md) links measurements to their own SHAs
+and runs. AWS deployment remains blocked and no phase merge is implied.

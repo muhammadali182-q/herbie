@@ -1,15 +1,43 @@
 # Hot Tenant Baseline Evidence
 
-**Status: Planned.** No hosted run or result has been recorded.
+Status: **Partial.** The hosted run failed the offered-load and authorization checks.
+
+## Hosted Result
+
+[MQTT load run 47708655383](https://github.com/muhammadali182-q/herbie/actions/runs/47708655383)
+ran at commit `b25509c00b37e392956591f3260870b0cf3417a2` on GitHub-hosted
+`ubuntu-24.04` x64 (image `20261129.29.1`), with Compose RabbitMQ 4.1.4 and
+DynamoDB Local 2.6.1. The
+[`mqtt-load-hot-tenant-b25509c00b37e392956591f3260870b0cf3417a2-1`](https://github.com/muhammadali182-q/herbie/actions/runs/47708655383/artifacts/16011904371)
+artifact contains `summary.json` and both raw offer files.
+
+In the with-hot arm, 23,997 of 24,000 scheduled events were offered,
+PUBACKed and durably reconciled. The scheduler missed three hot-tenant offers;
+none of the events actually offered were lost. The hot-to-control probe did
+not produce an explicit MQTT 5 authorization denial, so the run does not
+establish isolation.
+
+Nearest-rank publish-to-accepted-receipt latency (`accepted_epoch` minus
+`offered_epoch`) was calculated for the same 2,400 control events in each of
+`control-only-offers.jsonl` and `with-hot-offers.jsonl`:
+
+| Percentile | Control only | With hot tenant | Change |
+|---|---:|---:|---:|
+| p95 | 11.53 ms | 75.83 ms | +64.30 ms (6.58x) |
+| p99 | 16.21 ms | 113.60 ms | +97.39 ms (7.01x) |
+
+These are descriptive observations from the incomplete pair; the report marks
+the comparison non-comparable.
 
 ## Verification
+
+To dispatch manually when the workflow is available on the default branch:
 
 ```bash
 gh workflow run mqtt-load-evidence.yml --ref main -f profile=hot-tenant
 ```
 
-Full hosted runs require the workflow on the default branch. With the
-[local Linux setup and cleanup](mqtt-connections-baseline.md#local-linux-setup-for-all-profiles):
+With the [local Linux setup and cleanup](mqtt-connections-baseline.md#local-linux-setup-for-all-profiles):
 
 ```bash
 HERBIE_MQTT_LOAD_PROFILE=hot-tenant uv run --no-sync pytest -m system --no-cov -q -s \

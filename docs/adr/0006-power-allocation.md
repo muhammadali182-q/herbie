@@ -31,3 +31,7 @@ The demonstrated bound is for limits sent and acknowledged by protocol-compliant
 devices, not physical measurements. Recovery of a reservation after expiry
 requires separately established device state. Fleet operations and sites with
 unreachable devices can therefore remain blocked rather than oversubscribing.
+
+The [session baseline](../evidence/sessions-and-allocation-baseline.md) covers
+generated cap properties and one applied/released limit. Multi-connector
+concurrent application of decreases and increases in PostgreSQL is unverified.

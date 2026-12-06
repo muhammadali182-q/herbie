@@ -10,12 +10,12 @@ and security boundaries are fixed.
 | 1. Reproducible foundation | Completed | Monorepo, pinned tools, local services, API/worker/web skeleton, CI | Clean setup and hosted quality checks succeed |
 | 2. Telemetry storage slice | Completed | Deterministic simulator, strict MQTT contract, duplicate-safe ingestion core, hot storage, archive outbox | Direct ingestion and Moto-backed durable adapters are verified at [`8dccb85`](https://github.com/muhammadali182-q/herbie/commit/8dccb85cfad5788f1ac352a2ea3ffc75c19c62bf); broker transport is not claimed |
 | 3. MQTT system integration | Completed | Authenticated endpoint, durable queues, worker ACK policy, MQTT simulator, local-service tests | MQTT to DynamoDB and MinIO, exact ACL denial, redelivery, duplicate safety, and DLQ behavior passed at [`d1f3ba5`](https://github.com/muhammadali182-q/herbie/commit/d1f3ba5f2287352b185112cb7831e616a7986caf); TLS and load evidence remain separate |
-| 4. Safe multi-tenancy | Implemented; verification pending | Identity, tenant context, PostgreSQL RLS, configuration APIs | Cross-tenant negative matrix passes |
-| 5. Dashboard integration | Implemented; verification pending | OIDC-shaped tokens and tenant-scoped live workflows | Seeded tenant data renders without cross-tenant leakage |
-| 6. Sessions and allocation | Implemented; verification pending | State machine, outbox, commands, allocation algorithm | Session and allocation invariants pass |
-| 7. Metering and billing | Implemented; verification pending | Checkpoints, tariff snapshots, charges, usage invoices | Golden reconciliation is exact and repeatable |
+| 4. Safe multi-tenancy | Verified on candidate | Identity, tenant context, PostgreSQL RLS, configuration APIs | [PostgreSQL and API negative matrix](../evidence/tenant-isolation-baseline.md) passes; no export or live IdP proof |
+| 5. Dashboard integration | Verified for local candidate checks | OIDC-shaped tokens and tenant-scoped live workflows | [Component and HTTP proxy checks](../evidence/dashboard-baseline.md) pass; no rendered Compose browser test |
+| 6. Sessions and allocation | Partially verified on candidate | State machine, outbox, commands, allocation algorithm | [Command and release drill](../evidence/sessions-and-allocation-baseline.md) passes; multi-connector concurrence and hosted expiry remain open |
+| 7. Metering and billing | Verified for synthetic fixtures | Checkpoints, tariff snapshots, charges, usage invoices | [Golden reconciliation](../evidence/billing-reconciliation-baseline.md) is repeatable; concurrent finalization drill pending |
 | 8. Cloud operations | AWS evidence blocked | Terraform profiles, monitoring, backup, rollback, teardown | Cost-controlled deploy and destroy are reproducible |
-| 9. Evidence and release | Harnesses and delivery draft ready; verification pending | Load, isolation, failure, upgrade, security, EOL, economics, demo, report | Evidence links raw results to a fixed release and a non-author can run the demo |
+| 9. Evidence and release | Candidate demo passed; not merged | Load, isolation, failure, upgrade, security, EOL, economics, demo, report | [Delivery report](../delivery/report.md) separates verified results, partial workload runs, and unrun cloud work |
 
 ## Parallel Workstreams
 

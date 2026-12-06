@@ -63,3 +63,10 @@ test covers subscription authorization rather than a domain command round trip,
 and resource use is not yet measured under the declared workload. Those items
 remain required before selecting the same topology for a cloud or production
 profile.
+
+## Demonstrator Follow-Up
+
+Hosted [mutual TLS](../evidence/tls-baseline.md), [broker restart](../evidence/broker-restart-baseline.md),
+and [domain command and redelivery](../evidence/sessions-and-allocation-baseline.md)
+checks passed separately on the local stack profile. These close those bounded
+demonstrator gaps, not AWS TLS, production workload sizing, or HA.

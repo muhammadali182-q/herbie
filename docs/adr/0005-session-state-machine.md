@@ -36,3 +36,7 @@ The backend authorizes a session; it does not infer that a physical charger
 applied a limit until a versioned ACK. Unresponsive devices retain their
 reservation. Live hardware safety, long-running failure under load, and
 high availability require separate verification.
+
+The [session baseline](../evidence/sessions-and-allocation-baseline.md) covers
+concurrent replay and a broker-backed command and redelivery. A real-service
+expiry boundary and broader command concurrency are still unverified.

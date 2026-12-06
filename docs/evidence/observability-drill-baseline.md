@@ -1,6 +1,21 @@
 # Observability Drill Baseline
 
-Status: **Planned.** No detection or response time has been measured yet.
+Status: **Measured for local signals only.**
+
+## Hosted Result
+
+[Operations run 47707463592](https://github.com/muhammadali182-q/herbie/actions/runs/47707463592)
+passed at commit `715688e001e2f6bd1fed7bbf5538cef5a438444f` on GitHub-hosted
+`ubuntu-26.04` (image `20261129.15.1`), with in-process ASGI, local stdout
+capture, and Compose PostgreSQL 16.6. See `observability-drill.json` in the
+[`operations-evidence`](https://github.com/muhammadali182-q/herbie/actions/runs/47707463592/artifacts/16011871186)
+artifact.
+
+The probe returned a generic `404` and disclosed no session. The script found
+one `tenant_access_denied` stdout event **11.62 ms** after injection. The
+scripted response checks finished **15.51 ms** after local detection. Both
+health checks returned `200`, and tenant B's admin could still read the same
+active session.
 
 ## Local Drill
 

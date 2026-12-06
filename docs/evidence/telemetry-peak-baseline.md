@@ -1,6 +1,16 @@
 # Peak Telemetry Baseline Evidence
 
-**Status: Planned.** No hosted run or result has been recorded.
+**Status: Partially verified.** The attempted target did not pass.
+
+At commit
+[`b25509c00b37e392956591f3260870b0cf3417a2`](https://github.com/muhammadali182-q/herbie/commit/b25509c00b37e392956591f3260870b0cf3417a2),
+[hosted run `47708655778`](https://github.com/muhammadali182-q/herbie/actions/runs/47708655778)
+scheduled 300,000 events in 300 seconds, offered 299,312 (997.71/s), and
+received 299,312 successful PUBACKs. The worker logged 267,887 accepted receipts
+by the end of observation. Post-load drain did not complete, and durable
+reconciliation and some latency populations were unavailable. These are
+observations from one failed trial, not a sustainable ingestion limit or an
+event-loss count. The run's `mqtt-load-peak-*` artifact contains raw results.
 
 ## Verification
 
@@ -8,7 +18,7 @@
 gh workflow run mqtt-load-evidence.yml --ref main -f profile=peak
 ```
 
-Full hosted runs require the workflow on the default branch. With the
+The `evidence/mqtt-load-peak` branch also triggers the isolated peak run. With the
 [local Linux setup and cleanup](mqtt-connections-baseline.md#local-linux-setup-for-all-profiles):
 
 ```bash

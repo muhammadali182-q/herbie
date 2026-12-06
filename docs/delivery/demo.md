@@ -29,3 +29,6 @@ the runner's JSON report. In a manual run it writes
 `artifacts/raw/clean-stack-demo.json`. The proxy check serves real dashboard
 assets but does not execute React in a browser. UI behavior has separate
 component tests. This demo does not exercise a live IdP or AWS.
+
+See the [hosted demo baseline](../evidence/clean-stack-demo-baseline.md) for the
+measured fixture, commit, and run.

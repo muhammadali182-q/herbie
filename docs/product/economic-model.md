@@ -17,11 +17,27 @@ collected on this workstation.
 | Logs | Ingested and retained bytes at the configured retention |
 
 Calculate monthly direct cost as the sum of SKU quantity times regional unit
-price. Use the hosted billing report's observed DynamoDB transactions and
-item counts as workload inputs only. A transaction item count is not a
-billable write unit total: determine item size rounding, transaction multiplier,
-indexes, conditions, and actual failed/retried operations separately. Record
-measured fixture results before projecting any workload multiplier.
+price.
+
+## Measured DynamoDB Input
+
+The `billing-dynamodb-transactions` artifact (`billing-dynamodb.json`) from
+[Quality run `47707463515`](https://github.com/muhammadali182-q/herbie/actions/runs/47707463515)
+at candidate
+[`715688e001e2f6bd1fed7bbf5538cef5a438444f`](https://github.com/muhammadali182-q/herbie/commit/715688e001e2f6bd1fed7bbf5538cef5a438444f)
+recorded these counts for one [billing fixture](../evidence/billing-reconciliation-baseline.md):
+a single session through the ingestion service on DynamoDB Local, without MQTT.
+
+| `TransactWriteItems` outcome | Requests per fixture | Items per fixture |
+|---|---:|---:|
+| Attempted | 7 | 33 |
+| Successful (HTTP 2xx, included in attempted) | 6 | 29 |
+
+Use these as workload inputs only, not as billable write units (WCUs), dollar
+amounts, or a production rate. Before pricing a projection, account for item
+size rounding, transactional write multipliers, indexes, conditions, and the
+actual behavior of failed and retried requests separately. No AWS price or
+charge was measured.
 
 ## Revenue And Value
 

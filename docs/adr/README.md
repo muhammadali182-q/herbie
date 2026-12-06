@@ -12,7 +12,7 @@ are not rewritten to hide history; a later decision supersedes them.
 | [ADR-0005](0005-session-state-machine.md) | Proposed | Serialize session transitions and publish versioned commands from a transactional outbox |
 | [ADR-0006](0006-power-allocation.md) | Proposed | Allocate integer watts with weighted max-min targets and conservative reservations |
 | [ADR-0007](0007-metering-and-billing.md) | Proposed | Record monotonic session checkpoints, freeze tariff terms, and reconcile unique period invoices |
-| [ADR-0008](0008-tenant-control-plane.md) | Proposed | Derive tenant scope from verified membership and enforce it in PostgreSQL |
+| [ADR-0008](0008-tenant-control-plane.md) | Accepted for PostgreSQL and API | Derive tenant scope from verified membership and enforce it in PostgreSQL |
 | [ADR-0009](0009-aws-demo-infrastructure.md) | Proposed | Use a bounded Terraform demo and model a multi-AZ prod-like profile |
 
 Statuses are `Proposed`, `Accepted`, `Rejected`, `Deprecated`, and

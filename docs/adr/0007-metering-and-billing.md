@@ -39,3 +39,7 @@ capacity, rates, and realized costs.
 The semester fixture does not settle payments, generate tax documents, or
 certify utility meters. Missing telemetry is not imputed. Late readings after
 charge finalization require separately audited correction, not mutation.
+
+The [billing baseline](../evidence/billing-reconciliation-baseline.md) records
+golden fixture reconciliation and observed request counts. The concurrent
+metering-versus-charge finalization criterion still needs a real database drill.

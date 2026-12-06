@@ -13,10 +13,10 @@ same authorized API. See the [architecture](../architecture/overview.md) and
 | Area | Evidence and boundary |
 |---|---|
 | MQTT and storage | [MQTT baseline](../evidence/mqtt-ingestion-baseline.md) and [storage baseline](../evidence/telemetry-storage-baseline.md); one-node emulator and adapter evidence, not HA |
-| Tenant control plane | PostgreSQL and DynamoDB Local hosted negative matrix; runtime report pending |
-| Operator dashboard | Tenant-aware component cases and [clean-stack proxy check](demo.md); no live IdP or rendered browser Compose result |
-| Sessions and power | Integer capacity properties, hosted control round trip and restart scenario; runtime report pending |
-| Metering, billing, and economics | Billing fixture and [economic model](../product/economic-model.md); real provider charges not measured |
+| Tenant control plane | [Hosted PostgreSQL and DynamoDB Local negative matrix](../evidence/tenant-isolation-baseline.md); no export or live IdP verification |
+| Operator dashboard | [Tenant-aware component cases and clean-stack proxy check](../evidence/dashboard-baseline.md); no rendered browser Compose result |
+| Sessions and power | [Generated capacity properties, concurrent replay and hosted control round trip](../evidence/sessions-and-allocation-baseline.md); multi-connector concurrency and expiry gaps remain |
+| Metering, billing, and economics | [Billing reconciliation](../evidence/billing-reconciliation-baseline.md) and [economic model](../product/economic-model.md); no provider bill or real payment |
 | Security and resilience | [Mutual TLS](../evidence/tls-baseline.md), [broker restart](../evidence/broker-restart-baseline.md), and [worker recovery under load](../evidence/telemetry-load-recovery-baseline.md) are separate experiments |
 | Load and isolation | [Connections](../evidence/mqtt-connections-baseline.md), [sustained](../evidence/telemetry-sustained-baseline.md), [peak](../evidence/telemetry-peak-baseline.md), [authorization latency](../evidence/authorization-latency-baseline.md), and [hot tenant](../evidence/hot-tenant-baseline.md) |
 | Operations and evolution | [Restore](../evidence/restore-drill-baseline.md), [observability](../evidence/observability-drill-baseline.md), and [upgrade compatibility](../evidence/upgrade-compatibility-baseline.md) |
@@ -34,3 +34,9 @@ Run the [demo](demo.md) from a clean Docker-enabled checkout. The
 rollback, incident, restore, and lifecycle actions. Keep original records and
 review deletion plans. AWS work requires an approved account, region, role,
 budget, and operator access before any apply.
+
+The [clean-stack run](../evidence/clean-stack-demo-baseline.md) verified the
+synthetic charging workflow and removed the disposable services. The tested
+code is on `feat/test/integrated`, not `main`; a green candidate is not a
+merged release. AWS validation was offline only. Sustained, peak, and
+hot-tenant runs are partial and do not establish the service-level targets.

@@ -1,6 +1,19 @@
 # Sustained Telemetry Baseline Evidence
 
-**Status: Planned.** No hosted run or result has been recorded.
+**Status: Partially verified.** The exact target and durable reconciliation did
+not pass.
+
+At commit
+[`b25509c00b37e392956591f3260870b0cf3417a2`](https://github.com/muhammadali182-q/herbie/commit/b25509c00b37e392956591f3260870b0cf3417a2),
+[hosted run `47708655662`](https://github.com/muhammadali182-q/herbie/actions/runs/47708655662)
+scheduled 360,000 events over 1,800 seconds. The generator missed 106 slots
+and offered 359,894 events (199.94/s); all received a positive MQTT PUBACK
+and ultimately a worker acceptance receipt. The worker recorded 168.59
+acceptances/s within the offer window, with the remainder after it ended.
+The independent DynamoDB Local read timed out before the first scan page.
+Durable reconciliation and derived queue-age/latency samples are incomplete;
+the scan does not demonstrate lost events or zero durable rows. Raw results
+are in the run's `mqtt-load-sustained-*` artifact.
 
 ## Verification
 
@@ -8,7 +21,7 @@
 gh workflow run mqtt-load-evidence.yml --ref main -f profile=sustained
 ```
 
-Full hosted runs require the workflow on the default branch. With the
+The `evidence/mqtt-load-sustained` branch also triggers the isolated hosted run. With the
 [local Linux setup and cleanup](mqtt-connections-baseline.md#local-linux-setup-for-all-profiles),
 the equivalent harness command is:
 
