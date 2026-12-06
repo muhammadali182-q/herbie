@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -180,12 +181,28 @@ def test_confirmed_command_and_ack_survive_post_commit_crash(
             _client(tenant_settings) as api,
             psycopg.connect(database.bootstrap, autocommit=True) as observer,
         ):
-            response = api.post(
-                own.path("sessions"),
-                headers=_bearer(signed_tokens, own.admin) | {"Idempotency-Key": "control-session"},
-                json={"charger_id": str(own.charger.id), "connector_id": 1, "weight": 1},
+            session_path = own.path("sessions")
+            auth = _bearer(signed_tokens, own.admin)
+            payload = {"charger_id": str(own.charger.id), "connector_id": 1, "weight": 1}
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                retries = [
+                    pool.submit(
+                        api.post,
+                        session_path,
+                        headers=auth | {"Idempotency-Key": "control-session"},
+                        json=payload,
+                    )
+                    for _ in range(2)
+                ]
+                first, replay = (request.result(timeout=15) for request in retries)
+            assert first.status_code == replay.status_code == 201, (first.text, replay.text)
+            assert first.json() == replay.json()
+            conflict = api.post(
+                session_path,
+                headers=auth | {"Idempotency-Key": "another-session"},
+                json=payload,
             )
-            assert response.status_code == 201, response.text
+            assert conflict.status_code == 409, conflict.text
             message = received.get(timeout=15)
             assert message.topic == command_topic and message.qos == 1 and not message.retain
             command = PowerCommand.model_validate_json(message.payload)

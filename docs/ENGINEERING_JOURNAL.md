@@ -874,3 +874,13 @@ receipt. The archive Compose role used its default table even when a different
 table was passed to the API and telemetry worker. Pass the same table and
 region to the archive role so a named stack can drain its own outbox. Use
 dedicated evidence refs to run long profiles without rerunning unrelated CI.
+
+## 2026-12-07 - Preserve acknowledgements when issuing a later limit
+
+The clean-stack run reached metering, then exposed a PostgreSQL check failure
+while creating the stop command after the first power limit had been applied.
+The upsert now carries the acknowledged watts and version into its proposed
+row. The existing acknowledged state remains unchanged until the new version
+is acknowledged. Added a regression for the zero-watt release after version 1.
+The hosted control scenario also submits concurrent replays of the same start
+key and requires one result and a conflict for a different key on that connector.

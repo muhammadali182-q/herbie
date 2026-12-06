@@ -310,12 +310,23 @@ class SessionStore:
             await cursor.executemany(
                 """
                 INSERT INTO control.allocations
-                    (tenant_id, charger_id, connector_id, target_w, version)
-                VALUES (%s, %s, %s, %s, %s)
+                    (tenant_id, charger_id, connector_id, target_w, applied_w,
+                     version, applied_version)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (tenant_id, charger_id, connector_id) DO UPDATE
                     SET target_w = EXCLUDED.target_w, version = EXCLUDED.version
                 """,
-                [(self.tx.tenant_id, *c.key, target, c.version + 1) for c, target in plan],
+                [
+                    (
+                        self.tx.tenant_id,
+                        *c.key,
+                        target,
+                        c.applied_w,
+                        c.version + 1,
+                        c.applied_version,
+                    )
+                    for c, target in plan
+                ],
             )
             await cursor.executemany(
                 """

@@ -861,11 +861,18 @@ def _recompute(**power: int) -> _Statement:
     )
 
 
-def _commands(target: int, version: int, command_id: object = ANY) -> tuple[_Statement, _Statement]:
+def _commands(
+    target: int,
+    version: int,
+    command_id: object = ANY,
+    *,
+    applied_w: int = 0,
+    applied_version: int = 0,
+) -> tuple[_Statement, _Statement]:
     return (
         _Statement(
             ("INSERT INTO control.allocations", "SET target_w = EXCLUDED.target_w"),
-            [(TENANT_ID, CHARGER.id, 1, target, version)],
+            [(TENANT_ID, CHARGER.id, 1, target, applied_w, version, applied_version)],
         ),
         _Statement(
             ("INSERT INTO control.power_commands", "statement_timestamp() + interval '5 minutes'"),
@@ -902,6 +909,31 @@ _START_EVENT = _Statement(
 _STOP_EVENT = _Statement(
     ("INSERT INTO control.session_events",), (TENANT_ID, SESSION.id, "stopped", STOPPED.stopped_at)
 )
+
+
+def test_stop_releases_acknowledged_power_with_the_next_command_version(
+    client: TestClient, pg: _Postgres, auth_headers: dict[str, str]
+) -> None:
+    pg.expect_scoped(
+        *_idempotency("stop", STOP_HASH),
+        _SESSION_LOOKUP,
+        _lock_site(SITE),
+        _LOCK_ACTIVE_SESSION,
+        _LOCK_USAGE_SHARED,
+        _STOP_ACTIVE,
+        _STOP_EVENT,
+        _recompute(target_w=15_000, applied_w=15_000, version=1, applied_version=1),
+        *_commands(0, 2, applied_w=15_000, applied_version=1),
+        _snapshot("stop", STOP_HASH),
+        role="admin",
+    )
+
+    response = client.post(
+        f"{SESSIONS}/{SESSION.id}/stop", headers=auth_headers | {"Idempotency-Key": "stop"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == STOPPED.model_dump(mode="json")
 
 
 def _insert_session(session: Session) -> _Statement:
@@ -1241,7 +1273,7 @@ async def test_ack_is_scoped_current_unexpired_and_duplicate_safe(
                 ("UPDATE control.allocations SET applied_w",), (15_000, 1, TENANT_ID, CHARGER.id, 1)
             ),
             _recompute(applied_w=15_000, target_w=15_000, version=1, applied_version=1),
-            *_commands(0, 2),
+            *_commands(0, 2, applied_w=15_000, applied_version=1),
         ]
     pg.pending.extend(steps)
     async with PostgresFleet(DSN).service_transaction(TENANT_ID) as tx:
