@@ -49,6 +49,18 @@ The system assumes at-least-once delivery. Stable message and command IDs,
 conditional writes, monotonic checkpoints, and reconciliation make duplicates
 safe. There is no distributed transaction across the three stores.
 
+The session transition, immutable event and command outbox are one PostgreSQL
+transaction. Site decisions lock the site row. Allocation reserves the greater
+of the applied watts and outstanding target for each connector; a decrease
+does not release watts until the authenticated device acknowledges its version.
+The control worker confirms publication and processes device acknowledgements
+on a separate durable queue. Expired commands do not release reservations.
+
+With a serving database configured, telemetry retries apply the original
+accepted reading to the tenant's session ledger before broker ACK. Session
+charges use a tariff snapshot and integer minor units. Invoices are separate
+platform charges derived from session events within a closed UTC period.
+
 An accepted telemetry write atomically creates both the immutable hot event and
 an archive-pending record. A separate worker creates deterministic tenant/hour
 objects, then records the object key and checksum. Failed object writes remain
@@ -89,8 +101,12 @@ deduplicate during reconciliation.
 | Profile | Intended evidence | Explicit limitation |
 |---|---|---|
 | Local | Functional correctness, integration, load generation, deterministic reset | Does not prove cloud availability |
-| Demo-lite | Actual cloud hosting, managed storage, monitoring, deployment and teardown | May use single-node stateful services and cannot claim multi-AZ HA |
-| Target | Multi-AZ stateless services, broker quorum or managed MQTT, Multi-AZ PostgreSQL, scaling and encryption | Modeled unless temporarily deployed and measured |
+| Demo | Private ECS services, managed RDS, DynamoDB, S3, and logs via Terraform | One-node broker, single-AZ RDS, and an unrun AWS deploy and teardown |
+| Prod-like | Multi-AZ RDS and stateless API and telemetry tasks | Modeled; broker and control/archive processes remain singletons |
+
+See the [AWS profile runbook](../../infra/aws/README.md) for approved inputs
+and exact capabilities. The architecture does not infer deployed TLS,
+elasticity, or availability from Terraform configuration.
 
 The loopback-only MinIO emulator does not implement AWS's
 `PutPublicAccessBlock` API. Its archive worker uses an explicit local-profile
@@ -101,10 +117,18 @@ and apply and verify all four public access block controls.
 
 ## Security Boundaries
 
-- Human users authenticate through an OIDC-compatible identity provider.
+- The fleet API verifies RS256 access tokens against a configured public key,
+  issuer, and audience. Live identity-provider discovery is not implemented.
 - Tenant membership, not a client-supplied tenant ID, establishes tenant
-  context.
-- PostgreSQL RLS is defense in depth and uses a non-owner application role.
+  context. A URL chooses a candidate membership; role and tenant claims are
+  not authority. Tenant context is set only for the serving transaction.
+- PostgreSQL forced RLS and tenant-inclusive foreign keys backstop repository
+  predicates. A distinct non-owner serving role cannot alter access policies.
+- PostgreSQL is authoritative for which chargers and connectors are in scope.
+  Latest-state routes then read DynamoDB using the resolved tenant's key and
+  filter the results to that fleet. Telemetry alone never registers an asset.
+- The operator dashboard uses the same scoped API. It keeps pasted access
+  tokens in memory and discards pending responses when credentials change.
 - Each charger can publish only to its own upstream topics and subscribe only
   to its own downstream topics.
 - Tenant-owned DynamoDB keys and S3 prefixes are mandatory in repository APIs.

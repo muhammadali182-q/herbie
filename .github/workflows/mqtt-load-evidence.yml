@@ -1,0 +1,93 @@
+name: MQTT load evidence
+run-name: MQTT load evidence (${{ inputs.profile || 'smoke' }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Isolated H.E.R.B.I.E. workload profile
+        required: true
+        type: choice
+        default: smoke
+        options:
+          - smoke
+          - connections
+          - sustained
+          - peak
+          - recovery
+          - hot-tenant
+  push:
+    branches:
+      - "test/mqtt-load-evidence"
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      COMPOSE_PROJECT_NAME: herbie-mqtt-load
+      RABBITMQ_DEFAULT_USER: herbie
+      RABBITMQ_DEFAULT_PASS: local_only
+      HERBIE_MQTT_LOAD_PROFILE: ${{ inputs.profile || 'smoke' }}
+    steps:
+      - name: Check out experiment SHA
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with:
+          version: "0.11.26"
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --all-groups
+
+      - name: Start isolated broker and local store
+        timeout-minutes: 5
+        run: >-
+          docker --host unix:///var/run/docker.sock compose --env-file /dev/null
+          up --detach --wait --wait-timeout 90 rabbitmq dynamodb
+
+      - name: Collect workload evidence
+        timeout-minutes: ${{ inputs.profile == 'sustained' && 65 || inputs.profile == 'peak' && 35 || inputs.profile == 'hot-tenant' && 25 || inputs.profile == 'recovery' && 15 || 8 }}
+        env:
+          HERBIE_RUN_MQTT_LOAD_EVIDENCE: "1"
+          HERBIE_MQTT_LOAD_EVIDENCE_DIR: ${{ runner.temp }}/mqtt-load-evidence
+        run: |
+          if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 8192 ]; then
+            ulimit -Sn 8192 || printf '%s\n' 'Could not raise soft FD limit; the harness will record its budget.'
+          fi
+          uv run --no-sync pytest -m system --no-cov -q -s backend/tests/system/test_mqtt_load_evidence.py
+
+      - name: Show broker and store logs after failure
+        if: failure()
+        run: >-
+          docker --host unix:///var/run/docker.sock compose --env-file /dev/null
+          logs --no-color --tail 100 rabbitmq dynamodb
+
+      - name: Remove isolated containers and volumes
+        if: always()
+        timeout-minutes: 3
+        run: >-
+          docker --host unix:///var/run/docker.sock compose --env-file /dev/null
+          down --volumes --remove-orphans
+
+      - name: Upload raw workload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mqtt-load-${{ inputs.profile || 'smoke' }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mqtt-load-evidence/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 3

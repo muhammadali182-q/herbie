@@ -17,7 +17,9 @@ dependencies = [
   "boto3>=1.40,<2",
   "fastapi>=0.119,<1",
   "paho-mqtt>=2.1,<3",
+  "psycopg[binary]>=3.3,<4",
   "pydantic-settings>=2.11,<3",
+  "PyJWT[crypto]>=2.11,<3",
   "structlog>=25.4,<26",
   "uvicorn[standard]>=0.38,<1",
 ]
@@ -36,6 +38,7 @@ dev = [
 
 [project.scripts]
 herbie-api = "herbie.main:run"
+herbie-db-migrate = "herbie.tenancy.migrate:run"
 herbie-simulator = "herbie_simulator.cli:run"
 herbie-worker = "herbie.worker:run"
 

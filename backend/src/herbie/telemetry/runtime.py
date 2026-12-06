@@ -10,16 +10,33 @@ import structlog
 from botocore.config import Config
 
 from herbie.config import Settings
+from herbie.domain.billing import BillingStore
 from herbie.telemetry.archive import TelemetryArchiveService
 from herbie.telemetry.dynamodb import DynamoTelemetryRepository, ensure_telemetry_table
 from herbie.telemetry.rabbitmq import RabbitTelemetryConsumer
 from herbie.telemetry.registry import StaticDeviceRegistry
+from herbie.telemetry.repository import StoredTelemetry
 from herbie.telemetry.s3 import S3TelemetryArchiveSink, ensure_archive_bucket
-from herbie.telemetry.service import TelemetryIngestionService
+from herbie.telemetry.service import MeteringSink, TelemetryIngestionService
+from herbie.tenancy.fleet import PostgresFleet
+
+
+def build_metering_sink(settings: Settings) -> MeteringSink | None:
+    """Bind metering to a serving-role transaction for each trusted reading."""
+    if settings.database_url is None:
+        return None
+
+    fleet = PostgresFleet(settings.database_url.get_secret_value())
+
+    async def meter(stored: StoredTelemetry) -> None:
+        async with fleet.service_transaction(stored.event.tenant_id) as tx:
+            await BillingStore(tx).meter(stored)
+
+    return meter
 
 
 async def run_telemetry_worker(settings: Settings, stopped: asyncio.Event) -> None:
-    """Consume broker deliveries and commit them to the hot telemetry store."""
+    """Consume broker deliveries, persisting and optionally metering telemetry."""
 
     logger = structlog.get_logger("herbie.telemetry.runtime")
     dynamodb: Any = boto3.client(
@@ -47,6 +64,7 @@ async def run_telemetry_worker(settings: Settings, stopped: asyncio.Event) -> No
         service = TelemetryIngestionService(
             repository,
             max_future_skew=timedelta(seconds=settings.telemetry_max_future_skew_seconds),
+            metering_sink=build_metering_sink(settings),
         )
         registry = StaticDeviceRegistry.from_entries(settings.registered_devices)
         consumer = RabbitTelemetryConsumer(

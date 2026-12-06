@@ -33,7 +33,7 @@ from herbie.telemetry.rabbitmq import (
 )
 from herbie.telemetry.registry import StaticDeviceRegistry
 from herbie.telemetry.repository import StoredTelemetry, TelemetryWriteResult
-from herbie.telemetry.service import TelemetryIngestionService
+from herbie.telemetry.service import MeteringSink, TelemetryIngestionService
 from herbie.telemetry.topic import DeviceIdentity, TelemetryTopic
 
 TENANT_ID = UUID("11111111-1111-1111-1111-111111111111")
@@ -126,9 +126,12 @@ def handler(
     *,
     max_payload_bytes: int = 65_536,
     retry_limit: int = 3,
+    metering_sink: MeteringSink | None = None,
 ) -> TelemetryMessageHandler:
     actual_repository = repository or InMemoryTelemetryRepository()
-    service = TelemetryIngestionService(actual_repository, lambda: SERVER_TIME)
+    service = TelemetryIngestionService(
+        actual_repository, lambda: SERVER_TIME, metering_sink=metering_sink
+    )
     actual_registry = registry or StaticDeviceRegistry([DeviceIdentity(TENANT_ID, CHARGER_ID)])
     return TelemetryMessageHandler(
         service,
@@ -154,6 +157,43 @@ async def test_valid_event_is_acked_only_after_storage_and_duplicate_is_safe() -
     assert duplicate.acked == 1
     assert first.rejections == duplicate.rejections == []
     assert len(await repository.list_archive_pending(10)) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail_first", [False, True], ids=["success", "retry"])
+async def test_metering_runs_after_store_before_ack_and_replays_original(fail_first: bool) -> None:
+    repository = InMemoryTelemetryRepository()
+    payload = event().canonical_json().encode()
+    first = FakeMessage(payload, routing_key())
+    replay = FakeMessage(payload, routing_key())
+    metered: list[StoredTelemetry] = []
+
+    async def meter(stored: StoredTelemetry) -> None:
+        delivery = replay if metered else first
+        assert delivery.acked == 0
+        assert await repository.latest_for_connector(TENANT_ID, CHARGER_ID, 1) is stored
+        metered.append(stored)
+        if fail_first and delivery is first:
+            raise RuntimeError("metering unavailable")
+
+    class ConfirmedRetry(FakeRetryPublisher):
+        async def publish(self, message: IncomingTelemetryMessage) -> None:
+            assert message is first and first.acked == 0
+            assert len(metered) == 1
+            await super().publish(message)
+
+    retry = ConfirmedRetry()
+    consumer = handler(repository, retry=retry, metering_sink=meter)
+
+    assert await consumer.handle(first) == (
+        MessageDisposition.RETRY_SCHEDULED if fail_first else MessageDisposition.ACCEPTED
+    )
+    assert await consumer.handle(replay) == MessageDisposition.DUPLICATE
+    assert first.acked == replay.acked == 1
+    assert first.rejections == replay.rejections == []
+    assert retry.messages == ([first] if fail_first else [])
+    assert len(metered) == 2 and metered[0] is metered[1]
+    assert await repository.list_archive_pending(10) == [metered[0]]
 
 
 @pytest.mark.asyncio
@@ -187,12 +227,16 @@ async def test_unregistered_route_and_payload_identity_mismatch_are_rejected() -
         routing_key(),
     )
 
+    meter = AsyncMock()
     empty_registry = StaticDeviceRegistry([])
-    assert await handler(registry=empty_registry).handle(unregistered) == (
+    assert await handler(registry=empty_registry, metering_sink=meter).handle(unregistered) == (
         MessageDisposition.REJECTED_IDENTITY
     )
-    assert await handler().handle(mismatched) == MessageDisposition.REJECTED_IDENTITY
+    assert await handler(metering_sink=meter).handle(mismatched) == (
+        MessageDisposition.REJECTED_IDENTITY
+    )
     assert unregistered.rejections == mismatched.rejections == [False]
+    meter.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -217,13 +261,16 @@ async def test_clock_skew_and_sequence_conflict_are_dead_lettered() -> None:
 async def test_storage_error_uses_confirmed_retry_then_acks_original() -> None:
     retry = FakeRetryPublisher()
     message = FakeMessage(event().canonical_json().encode(), routing_key())
+    meter = AsyncMock()
+    consumer = handler(FailingRepository(), retry=retry, metering_sink=meter)
 
-    disposition = await handler(FailingRepository(), retry=retry).handle(message)
+    disposition = await consumer.handle(message)
 
     assert disposition == MessageDisposition.RETRY_SCHEDULED
     assert retry.messages == [message]
     assert message.acked == 1
     assert message.rejections == []
+    meter.assert_not_awaited()
 
 
 @pytest.mark.asyncio

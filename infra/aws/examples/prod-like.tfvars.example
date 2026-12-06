@@ -1,0 +1,38 @@
+profile           = "prod-like"
+name_prefix       = "herbie-prodlike-01"
+region            = "us-east-1"
+account_id        = "123456789012"
+db_instance_class = "db.t4g.medium"
+run_services      = false
+
+vpc_id                     = "vpc-0fedcba9876543210"
+private_subnet_ids          = ["subnet-03333333333333333", "subnet-04444444444444444"]
+operator_security_group_id = "sg-0fedcba9876543210"
+https_egress_cidrs          = ["10.50.10.0/24", "10.50.20.0/24"]
+api_certificate_arn        = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000002"
+
+app_image = {
+  repository = "herbie/app"
+  digest     = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}
+
+secret_arns = {
+  database_url    = "arn:aws:secretsmanager:us-east-1:123456789012:secret:herbie-prodlike/database-url-Like01"
+  rds_ca_pem      = "arn:aws:secretsmanager:us-east-1:123456789012:secret:herbie-prodlike/rds-ca-Like02"
+  telemetry_amqp  = "arn:aws:secretsmanager:us-east-1:123456789012:secret:herbie-prodlike/telemetry-amqp-Like03"
+  control_amqp    = "arn:aws:secretsmanager:us-east-1:123456789012:secret:herbie-prodlike/control-amqp-Like04"
+  broker_ca_pem   = "arn:aws:secretsmanager:us-east-1:123456789012:secret:herbie-prodlike/broker-ca-Like05"
+  oidc_public_key = "arn:aws:secretsmanager:us-east-1:123456789012:secret:herbie-prodlike/oidc-public-key-Like06"
+}
+
+oidc_issuer        = "https://issuer.example.invalid/"
+oidc_audience      = "herbie-prodlike"
+registered_devices = ["00000000-0000-4000-8000-000000000021/00000000-0000-4000-8000-000000000022"]
+
+broker_host = {
+  ami_id                = "ami-0123456789abcdef0"
+  subnet_id             = "subnet-03333333333333333"
+  instance_profile_name = "herbie-prodlike-broker-host"
+  image_repository      = "herbie/rabbitmq"
+  image_digest          = "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+}

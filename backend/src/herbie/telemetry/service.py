@@ -1,6 +1,6 @@
 """Application service for validated, idempotent telemetry ingestion."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -8,6 +8,8 @@ from herbie.telemetry.contracts import TelemetryEvent
 from herbie.telemetry.errors import TelemetryClockSkewError, TopicIdentityMismatchError
 from herbie.telemetry.repository import StoredTelemetry, TelemetryRepository
 from herbie.telemetry.topic import DeviceIdentity, TelemetryTopic
+
+type MeteringSink = Callable[[StoredTelemetry], Awaitable[None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,17 +23,20 @@ class IngestionResult:
 
 
 class TelemetryIngestionService:
-    """Validate trusted identity and coordinate hot/archive writes."""
+    """Validate trusted identity, persist telemetry, and optionally meter it."""
 
     def __init__(
         self,
         repository: TelemetryRepository,
         clock: Callable[[], datetime] | None = None,
         max_future_skew: timedelta = timedelta(minutes=5),
+        *,
+        metering_sink: MeteringSink | None = None,
     ) -> None:
         self._repository = repository
         self._clock = clock or (lambda: datetime.now(UTC))
         self._max_future_skew = max_future_skew
+        self._metering_sink = metering_sink
 
     async def ingest(
         self,
@@ -69,6 +74,9 @@ class TelemetryIngestionService:
             fingerprint=event.semantic_fingerprint(),
         )
         write = await self._repository.store(stored)
+        if self._metering_sink is not None:
+            # A retry may find telemetry committed before its metering transaction failed.
+            await self._metering_sink(write.stored)
 
         return IngestionResult(
             accepted=write.created,

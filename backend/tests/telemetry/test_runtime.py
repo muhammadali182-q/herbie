@@ -4,12 +4,16 @@ import asyncio
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
 
 import pytest
+from pydantic import SecretStr
 
 from herbie.config import Settings
 from herbie.telemetry import runtime
 from herbie.telemetry.archive import ArchiveFlushResult, TelemetryArchiveService
+from herbie.telemetry.repository import StoredTelemetry
+from herbie.telemetry.service import MeteringSink
 
 
 class FakeClient:
@@ -21,17 +25,30 @@ class FakeClient:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "database_url", [None, "postgresql://herbie_api@localhost/herbie"], ids=["disabled", "enabled"]
+)
 async def test_telemetry_runtime_bootstraps_storage_and_runs_consumer(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, database_url: str | None
 ) -> None:
     dynamodb = FakeClient()
     ensure_table = MagicMock()
     repository = MagicMock()
     service = MagicMock()
+    service_factory = MagicMock(return_value=service)
     registry = MagicMock()
     consumer = SimpleNamespace(run=AsyncMock())
     consumer_factory = MagicMock(return_value=consumer)
+    fleet_factory = MagicMock()
+    fleet = fleet_factory.return_value
+    transaction = fleet.service_transaction.return_value
+    tx = object()
+    transaction.__aenter__.return_value = tx
+    meter = AsyncMock()
+    billing_store = MagicMock(return_value=SimpleNamespace(meter=meter))
+    monkeypatch.delenv("HERBIE_DATABASE_URL", raising=False)
     settings = Settings(
+        database_url=SecretStr(database_url) if database_url is not None else None,
         registered_devices=(
             "11111111-1111-1111-1111-111111111111/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
         ),
@@ -45,7 +62,9 @@ async def test_telemetry_runtime_bootstraps_storage_and_runs_consumer(
     )
     monkeypatch.setattr(runtime, "ensure_telemetry_table", ensure_table)
     monkeypatch.setattr(runtime, "DynamoTelemetryRepository", MagicMock(return_value=repository))
-    monkeypatch.setattr(runtime, "TelemetryIngestionService", MagicMock(return_value=service))
+    monkeypatch.setattr(runtime, "TelemetryIngestionService", service_factory)
+    monkeypatch.setattr(runtime, "PostgresFleet", fleet_factory)
+    monkeypatch.setattr(runtime, "BillingStore", billing_store)
     registry_factory = MagicMock(return_value=registry)
     monkeypatch.setattr(
         "herbie.telemetry.runtime.StaticDeviceRegistry.from_entries",
@@ -58,8 +77,28 @@ async def test_telemetry_runtime_bootstraps_storage_and_runs_consumer(
     ensure_table.assert_called_once_with(dynamodb, settings.dynamodb_telemetry_table)
     registry_factory.assert_called_once_with(settings.registered_devices)
     consumer.run.assert_awaited_once_with(stopped)
+    assert consumer_factory.call_args.args[1] is service
     assert consumer_factory.call_args.kwargs["prefetch"] == 100
     assert dynamodb.closed is True
+
+    sink: MeteringSink | None = service_factory.call_args.kwargs["metering_sink"]
+    if database_url is None:
+        assert sink is None
+        fleet_factory.assert_not_called()
+    else:
+        assert sink is not None
+        fleet_factory.assert_called_once_with(database_url)
+        fleet.service_transaction.assert_not_called()
+        reading = MagicMock(spec=StoredTelemetry)
+        tenant_id = uuid4()
+        reading.event.tenant_id = tenant_id
+
+        await sink(cast(StoredTelemetry, reading))
+
+        fleet.service_transaction.assert_called_once_with(tenant_id)
+        billing_store.assert_called_once_with(tx)
+        meter.assert_awaited_once_with(reading)
+        transaction.__aexit__.assert_awaited_once_with(None, None, None)
 
 
 @pytest.mark.asyncio

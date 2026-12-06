@@ -791,3 +791,78 @@ dead lettering, and process death after commit before ACK followed by
 idempotent redelivery. ADR-0002 is accepted only for the one-node semester
 demonstrator. TLS, domain command delivery, broker restart, declared load,
 resource use, clustering, AWS behavior, and availability remain unverified.
+
+## 2026-12-07 - Tenant control plane and fleet authority
+
+- Branch: `feat/tenant-control-plane`
+- Requirements: FR-001, FR-002, QR-011
+- Related ADR: ADR-0008 (Proposed)
+
+Added separate migration and serving logins, versioned PostgreSQL migrations,
+forced row-level security, tenant-inclusive foreign keys, and transactional
+fleet mutation audit records. Verified token identity is only an input to the
+active-membership lookup. The resolved tenant is the only input to database
+scope and the latest telemetry query. Latest telemetry must also match a
+registered charger and connector in the PostgreSQL fleet.
+
+Added local unit cases and a hosted PostgreSQL/DynamoDB Local negative-matrix
+job. Integration verification is pending, not inferred from the ADR-only
+Quality run. Export and live IdP validation remain outside this slice.
+
+## 2026-12-07 - Live operator fleet dashboard
+
+- Requirements: FR-008
+- Related ADR: ADR-0008 (Proposed)
+
+Replaced the synthetic fleet with authorized reads of sites, chargers, tariff
+versions, and latest telemetry. The browser keeps a short-lived token in memory,
+aborts superseded requests, and discards late responses after a credential
+change. Telemetry must match both the entered tenant and a connector returned
+by its fleet query. Controls for unsupported actions remain disabled. Added
+pagination, denial, and tenant-switch cases; their execution is pending.
+
+## 2026-12-07 - Session authorization and safe power reservations
+
+- Requirements: FR-003, FR-004, FR-009, QR-005
+- Related ADRs: ADR-0005, ADR-0006 (Proposed)
+
+Added session idempotency and immutable transitions, per-site serialized
+integer allocation, and a transactional outbox. Issuing a decrease does not
+free capacity; only a valid ACK does. Command expiry preserves the reservation.
+The control worker publishes with broker confirms and commits a valid response
+before acknowledging its queue delivery. Added property, API, and hosted MQTT
+round-trip and redelivery scenarios; execution remains pending.
+
+## 2026-12-07 - Session metering and billing reconciliation
+
+- Requirements: FR-005, FR-006, FR-007, ER-001 through ER-004
+- Related ADR: ADR-0007 (Proposed)
+
+Metering records one decision per accepted message and session, ignoring
+stale or regressed counters and starting a new baseline on reboot. Charges
+are frozen using the session's tariff snapshot. Closed-period invoices derive
+their counts from immutable session events and cannot be regenerated with a
+different outcome. The hosted fixture captures actual DynamoDB requests and
+items separately from billing units; no results have been measured yet.
+
+## 2026-12-07 - AWS profiles and lifecycle procedures
+
+- Requirements: QR-008, QR-010, QR-011, QR-012, LC-001 through LC-003
+- Related ADR: ADR-0009 (Proposed)
+
+Added operator-reviewed Terraform profiles and private, per-process runtime
+configuration. The local profile still uses Compose. The demo and prod-like
+profiles share a one-node broker limitation. Documented approval, rollback,
+incident, restore, offboarding, and teardown procedures. AWS apply, smoke,
+destroy, restored-record reconciliation, and scaling are not claimed.
+
+## 2026-12-07 - Hosted evidence harnesses and clean-stack delivery
+
+- Requirements: FR-008, QR-001 through QR-012, LC-001 through LC-003
+
+Added bounded hosted TLS, recovery, isolation, observability and compatibility
+drills, plus opt-in load profiles and separate evidence boundaries. The demo
+runner starts isolated Compose services and follows synthetic MQTT telemetry
+through archive, dashboard proxy, session control, metering and invoicing.
+Added a delivery report, presentation outline, and declared economic inputs.
+Verification uses the final build rather than unverified intermediate slices.

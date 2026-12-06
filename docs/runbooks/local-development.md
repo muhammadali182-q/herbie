@@ -30,6 +30,8 @@ uv run herbie-api
 The OpenAPI page is available at `http://127.0.0.1:8000/docs` and liveness at
 `http://127.0.0.1:8000/health/live`.
 
+For authenticated fleet routes, follow the [tenant control plane runbook](tenant-control-plane.md).
+
 ## Local Services
 
 Copy `.env.example` to an untracked `.env` only when values need to change.
@@ -90,9 +92,14 @@ Messaging topology:
 |---|---|
 | `amq.topic` | MQTT/AMQP topic exchange supplied by RabbitMQ |
 | `herbie.telemetry.v1` | Durable classic telemetry work queue |
-| `herbie.control.v1` | Separate future control-response queue |
+| `herbie.control.v1` | Separate device control-response queue |
 | `herbie.telemetry.retry.v1` | Bounded delayed storage retry queue |
 | `herbie.telemetry.dead.v1` | Poison, security, clock, conflict, and exhausted-retry queue |
+
+Enable the command consumer with `docker compose --profile control up -d control-worker`
+after applying the session migration. It needs the serving database URL and the
+same registered device allowlist as telemetry. Use the [tenant runbook](tenant-control-plane.md)
+for operator routes and broker topics.
 
 Local service endpoints:
 
@@ -116,9 +123,12 @@ npm install
 npm run dev:web
 ```
 
-The dashboard is available at `http://127.0.0.1:5173`. Until live API wiring is
-implemented, every operational value on the screen is visibly identified as
-synthetic seed data.
+The dashboard is available at `http://127.0.0.1:5173`. Start the tenant API
+first, enter an authorized tenant UUID, and paste a short-lived access token.
+The Vite development proxy defaults to `http://127.0.0.1:8000`; set
+`VITE_API_BASE_URL` before startup if using another local API port. The Compose
+web container forwards to the API service on the private network. Missing
+telemetry is not displayed as zero and access tokens are not persisted.
 
 Run its checks with:
 

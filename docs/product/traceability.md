@@ -6,15 +6,15 @@ component evidence does not verify an unfinished parent requirement.
 
 | Requirement | Design owner | Planned implementation | Planned verification | Status and evidence |
 |---|---|---|---|---|
-| FR-001 Tenant isolation | ADR-0003, tenancy architecture | Identity-derived tenant context, PostgreSQL RLS, scoped data keys, broker ACLs | API, repository, database, export, and MQTT negative tests | Implemented and verified for exact per-device MQTT topic denial only; PostgreSQL, API, and export isolation remain planned. See [MQTT ingestion evidence][mqtt-evidence] |
-| FR-002 Tenant configuration | Domain architecture | Tenant, site, charger, tariff, maintenance, and alert APIs | Three-tenant end-to-end scenario | Planned |
-| FR-003 Sessions | Session state ADR to be added | Transactional session state machine and idempotency keys | Unit, concurrency, duplicate, and end-to-end tests | Planned |
-| FR-004 Power allocation | Allocation ADR to be added | Integer weighted max-min allocation with serialized site decisions | Property and concurrent command tests | Planned |
-| FR-005 Telemetry and metering | ADR-0002, ADR-0003, ADR-0004 | Versioned MQTT messages, conditional inserts, monotonic meter checkpoints | Duplicate, stale, reset, and ordering fixtures | Verified for MQTT transport, duplicate-safe persistence, and canonical local archive; session metering remains planned. See [telemetry storage evidence][telemetry-evidence] and [MQTT ingestion evidence][mqtt-evidence] |
-| FR-006 Session charges | Billing ADR to be added | Immutable tariff versions and integer currency calculation | Golden billing fixtures | Planned |
-| FR-007 Platform invoices | Billing ADR to be added | Unique period invoice and reconciled usage counters | Repeated generation and reconciliation tests | Planned |
-| FR-008 Dashboard | UI architecture to be added | Responsive operator dashboard over tenant-scoped API | Browser workflow and cross-tenant tests | Planned |
-| FR-009 Commands | ADR-0002 | Transactional outbox and versioned commands | Crash, duplicate, expiry, and stale-version tests | Planned |
+| FR-001 Tenant isolation | ADR-0003, ADR-0008 | Identity-derived tenant context, PostgreSQL RLS, scoped data keys, broker ACLs | API, repository, database, export, and MQTT negative tests | Verified for exact per-device MQTT topic denial only. PostgreSQL and API controls are implemented; hosted negative-matrix evidence is pending. Export and live IdP validation remain planned. See [MQTT ingestion evidence][mqtt-evidence] |
+| FR-002 Tenant configuration | ADR-0008 | Tenant, site, charger, tariff, maintenance, and alert configuration | Three-tenant end-to-end scenario | Implemented for fleet, tariff versions, and site policy settings; hosted verification pending. Maintenance and alert execution are not claimed. |
+| FR-003 Sessions | ADR-0005 | Transactional session state machine and idempotency keys | Unit, concurrency, duplicate, and end-to-end tests | Implemented; integrated verification pending |
+| FR-004 Power allocation | ADR-0006 | Integer weighted max-min allocation with serialized site decisions | Property and concurrent command tests | Implemented; integrated verification pending |
+| FR-005 Telemetry and metering | ADR-0002, ADR-0003, ADR-0004, ADR-0007 | Versioned MQTT messages, conditional inserts, monotonic meter checkpoints | Duplicate, stale, reset, and ordering fixtures | Verified for MQTT transport, duplicate-safe persistence, and canonical local archive. Session metering implemented; integrated evidence pending. See [telemetry storage evidence][telemetry-evidence] and [MQTT ingestion evidence][mqtt-evidence] |
+| FR-006 Session charges | ADR-0007 | Immutable tariff versions and integer currency calculation | Golden billing fixtures | Implemented; golden and integrated verification pending |
+| FR-007 Platform invoices | ADR-0007 | Unique period invoice and reconciled usage counters | Repeated generation and reconciliation tests | Implemented; integrated verification pending |
+| FR-008 Dashboard | Dashboard and tenancy architecture | Responsive operator dashboard over tenant-scoped API | Browser workflow and cross-tenant tests | Implemented for fleet, telemetry, sessions, allocation, tariffs, charges, usage, and invoices. Integrated browser and isolation evidence is pending. |
+| FR-009 Commands | ADR-0002, ADR-0005 | Transactional outbox and versioned commands | Crash, duplicate, expiry, and stale-version tests | Implemented; hosted round-trip and redelivery verification pending |
 | FR-010 Offboarding | Lifecycle runbook | Export, final invoice, revoke, delete, retention report | Synthetic tenant EOL drill | Planned |
 | QR-001 Charger representation | Performance plan | Deterministic distributed simulator | Identity-count, concurrent-connection, and generator-limit evidence | Implemented for deterministic logical generation and configurable MQTT clients; 2,000 concurrent connections remain unverified. See [telemetry storage evidence][telemetry-evidence] |
 | QR-002 Baseline rate | Performance plan | Instrumented MQTT workload | 200 messages/second for at least 30 minutes | Planned |
@@ -23,13 +23,13 @@ component evidence does not verify an unfinished parent requirement.
 | QR-005 Resilience | Deployment architecture | Replicated stateless processes and at-least-once work | Forced process termination under load | Implemented and verified for one worker death after commit and before ACK; API failure and under-load recovery remain planned. See [MQTT ingestion evidence][mqtt-evidence] |
 | QR-006 Noisy neighbor | Tenancy architecture | Quotas, bounded workers, separate control and telemetry work | Hot-tenant paired control experiment | Planned |
 | QR-007 Observability | Operations architecture | Structured logs, metrics, health, dashboards, alerts | Alert and incident drill | Planned |
-| QR-008 Deployment | Infrastructure ADR to be added | Docker definitions, Terraform profiles, CI deployment | Fresh deploy and destroy run | Planned; local definitions and image builds are implemented |
+| QR-008 Deployment | ADR-0009 | Docker definitions and operator-reviewed Terraform profiles | Fresh deploy and destroy run | Planned; profiles implemented, but AWS apply, smoke, destroy, and residual-resource evidence are blocked by missing tools and approved AWS access |
 | QR-009 Evolution | Upgrade runbook | Versioned contracts and expand-migrate-contract changes | N/N+1 compatibility and rollback | Planned |
-| QR-010 Restore | Backup runbook | Database backup and isolated restore | Restore and record reconciliation | Planned |
+| QR-010 Restore | ADR-0009, operations runbook | Database backup and isolated restore | Restore and record reconciliation | Planned; cloud restore has not been run |
 | QR-011 Security | Threat model to be added | TLS, secrets, least privilege, validation, audit | Secret, dependency, authorization, and configuration scans | Implemented for strict validation, secret scanning, and exact demo topic/resource ACLs; TLS system evidence and complete threat model remain planned. See [MQTT ingestion evidence][mqtt-evidence] |
-| QR-012 Elasticity | Scaling plan | Queue-age-driven worker scaling in target profile | Scale timeline and task-hour comparison | Planned |
-| ER-001 to ER-004 Economics | Economic model | Versioned assumptions and formulas | Recalculation and actual-versus-model review | Planned |
-| LC-001 to LC-003 Lifecycle | Runbooks and final report | Responsibility, incident, upgrade, offboarding, and teardown procedures | Timed operational drills | Planned |
+| QR-012 Elasticity | ADR-0009 | Queue-age-driven worker scaling in target profile | Scale timeline and task-hour comparison | Planned; fixed Terraform task counts are not elasticity |
+| ER-001 to ER-004 Economics | [Economic model](economic-model.md) | Declared assumptions and formulas | Recalculation and actual-versus-model review | Model documented; measured request counts, regional pricing snapshot, and cloud task-hours are pending |
+| LC-001 to LC-003 Lifecycle | Operations runbook and final report | Responsibility, incident, upgrade, offboarding, and teardown procedures | Timed operational drills | Procedures documented; timed upgrade, offboarding, and cloud drills remain planned |
 
 ## Verified Telemetry Components
 
