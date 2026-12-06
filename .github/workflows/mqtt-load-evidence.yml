@@ -1,5 +1,5 @@
 name: MQTT load evidence
-run-name: MQTT load evidence (${{ inputs.profile || 'smoke' }})
+run-name: MQTT load evidence (${{ inputs.profile || github.ref_name }})
 
 on:
   workflow_dispatch:
@@ -19,6 +19,11 @@ on:
   push:
     branches:
       - "test/mqtt-load-evidence"
+      - "evidence/mqtt-load-connections"
+      - "evidence/mqtt-load-sustained"
+      - "evidence/mqtt-load-peak"
+      - "evidence/mqtt-load-recovery"
+      - "evidence/mqtt-load-hot-tenant"
 
 permissions:
   contents: read
@@ -31,7 +36,6 @@ jobs:
       COMPOSE_PROJECT_NAME: herbie-mqtt-load
       RABBITMQ_DEFAULT_USER: herbie
       RABBITMQ_DEFAULT_PASS: local_only
-      HERBIE_MQTT_LOAD_PROFILE: ${{ inputs.profile || 'smoke' }}
     steps:
       - name: Check out experiment SHA
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -52,6 +56,17 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --frozen --all-groups
 
+      - name: Select isolated workload
+        id: workload
+        env:
+          REQUESTED_PROFILE: ${{ inputs.profile }}
+        run: |
+          profile="${REQUESTED_PROFILE:-smoke}"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == evidence/mqtt-load-* ]]; then
+            profile="${GITHUB_REF_NAME#evidence/mqtt-load-}"
+          fi
+          echo "profile=$profile" >> "$GITHUB_OUTPUT"
+
       - name: Start isolated broker and local store
         timeout-minutes: 5
         run: >-
@@ -59,9 +74,10 @@ jobs:
           up --detach --wait --wait-timeout 90 rabbitmq dynamodb
 
       - name: Collect workload evidence
-        timeout-minutes: ${{ inputs.profile == 'sustained' && 65 || inputs.profile == 'peak' && 35 || inputs.profile == 'hot-tenant' && 25 || inputs.profile == 'recovery' && 15 || 8 }}
+        timeout-minutes: ${{ steps.workload.outputs.profile == 'sustained' && 65 || steps.workload.outputs.profile == 'peak' && 35 || steps.workload.outputs.profile == 'hot-tenant' && 25 || steps.workload.outputs.profile == 'recovery' && 15 || 8 }}
         env:
           HERBIE_RUN_MQTT_LOAD_EVIDENCE: "1"
+          HERBIE_MQTT_LOAD_PROFILE: ${{ steps.workload.outputs.profile }}
           HERBIE_MQTT_LOAD_EVIDENCE_DIR: ${{ runner.temp }}/mqtt-load-evidence
         run: |
           if [ "$(ulimit -Sn)" != unlimited ] && [ "$(ulimit -Sn)" -lt 8192 ]; then
@@ -86,7 +102,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mqtt-load-${{ inputs.profile || 'smoke' }}-${{ github.sha }}-${{ github.run_attempt }}
+          name: mqtt-load-${{ steps.workload.outputs.profile }}-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/mqtt-load-evidence/
           if-no-files-found: error
           retention-days: 14

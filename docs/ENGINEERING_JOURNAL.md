@@ -866,3 +866,11 @@ runner starts isolated Compose services and follows synthetic MQTT telemetry
 through archive, dashboard proxy, session control, metering and invoicing.
 Added a delivery report, presentation outline, and declared economic inputs.
 Verification uses the final build rather than unverified intermediate slices.
+
+## 2026-12-07 - Clean-stack archive configuration correction
+
+The first clean-stack run reached DynamoDB but timed out on the archive
+receipt. The archive Compose role used its default table even when a different
+table was passed to the API and telemetry worker. Pass the same table and
+region to the archive role so a named stack can drain its own outbox. Use
+dedicated evidence refs to run long profiles without rerunning unrelated CI.
