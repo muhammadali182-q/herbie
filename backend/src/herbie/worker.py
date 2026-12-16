@@ -2,12 +2,14 @@
 
 import asyncio
 import signal
+import sys
 from contextlib import suppress
 
 import structlog
 
 from herbie import __version__
 from herbie.config import get_settings
+from herbie.domain.control import run_control_worker
 from herbie.logging import configure_logging
 from herbie.telemetry.runtime import run_archive_worker, run_telemetry_worker
 
@@ -49,6 +51,8 @@ async def serve(stop_event: asyncio.Event | None = None) -> None:
             return
         if settings.worker_role == "archive":
             await run_archive_worker(settings, stopped)
+        elif settings.worker_role == "control":
+            await run_control_worker(settings, stopped)
         else:
             await run_telemetry_worker(settings, stopped)
     finally:
@@ -59,7 +63,9 @@ def run() -> None:
     """Run the worker process."""
 
     with suppress(KeyboardInterrupt):
-        asyncio.run(serve())
+        # Psycopg async connections require a selector loop on Windows.
+        loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+        asyncio.run(serve(), loop_factory=loop_factory)
 
 
 if __name__ == "__main__":  # pragma: no cover - module execution guard

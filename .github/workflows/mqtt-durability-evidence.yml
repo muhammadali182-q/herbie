@@ -1,0 +1,158 @@
+name: MQTT durability evidence
+
+on:
+  push:
+    branches:
+      - "feat/**"
+      - "test/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOCKER_HOST: unix:///var/run/docker.sock
+  NO_PROXY: 127.0.0.1,localhost
+
+jobs:
+  mutual-tls:
+    name: MQTT mutual TLS
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMPOSE_FILE: compose.yaml:deploy/rabbitmq/compose.mqtt-tls.yaml
+      COMPOSE_PROJECT_NAME: herbie-mqtt-tls-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with:
+          enable-cache: true
+          version: "0.11.26"
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --all-groups
+
+      - name: Generate disposable CA and leaf certificates
+        shell: bash
+        run: |
+          umask 077
+          tls_dir="$(mktemp -d "$RUNNER_TEMP/herbie-mqtt-tls.XXXXXXXX")"
+          printf 'HERBIE_MQTT_TLS_DIR=%s\n' "$tls_dir" >> "$GITHUB_ENV"
+          mkdir "$tls_dir/broker"
+          ca_cert="$tls_dir/broker/ca.pem"
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$tls_dir/ca.key"
+          openssl req -new -x509 -sha256 -days 1 -key "$tls_dir/ca.key" \
+            -subj '/CN=Herbie MQTT TLS Evidence CA' \
+            -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
+            -addext 'keyUsage=critical,keyCertSign,cRLSign' -out "$ca_cert"
+
+          sign_leaf() {
+            local role="$1" path="$2" usage="$3" san="$4"
+            openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$path.key"
+            openssl req -new -key "$path.key" -subj "/CN=herbie-mqtt-$role" \
+              -addext 'basicConstraints=critical,CA:FALSE' -addext 'keyUsage=critical,digitalSignature' \
+              -addext "extendedKeyUsage=$usage" -addext "subjectAltName=$san" -out "$tls_dir/leaf.csr"
+            openssl x509 -req -in "$tls_dir/leaf.csr" -CA "$ca_cert" -CAkey "$tls_dir/ca.key" \
+              -set_serial "0x$(openssl rand -hex 16)" -copy_extensions copy -days 1 -sha256 -out "$path.pem"
+          }
+          sign_leaf server "$tls_dir/broker/server" serverAuth 'IP:127.0.0.1'
+          sign_leaf client "$tls_dir/client" clientAuth 'URI:urn:herbie:mqtt-tls-drill'
+          rm -f -- "$tls_dir/ca.key" "$tls_dir/leaf.csr"
+
+          # Only the read-only broker mount needs cross-UID access; its host parent stays mode 0700.
+          chmod 0755 "$tls_dir/broker"
+          chmod 0644 "$ca_cert" "$tls_dir/broker/server.pem" "$tls_dir/broker/server.key"
+
+      - name: Start isolated TLS broker and resolve its loopback port
+        shell: bash
+        run: |
+          docker compose up --detach --wait --wait-timeout 90 rabbitmq
+          binding="$(docker compose port rabbitmq 8883)"
+          [[ "$binding" =~ ^127\.0\.0\.1:([0-9]+)$ ]]
+          printf 'HERBIE_MQTT_TLS_PORT=%s\n' "${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+
+      - name: Verify the MQTT TLS roundtrip and access controls
+        env:
+          HERBIE_RUN_MQTT_TLS_SYSTEM_TESTS: "1"
+          HERBIE_MQTT_EVIDENCE_PATH: ${{ runner.temp }}/herbie-mqtt-tls.json
+        run: uv run --no-sync pytest backend/tests/system/test_mqtt_tls.py -m system --no-cov -vv -s
+
+      - name: Remove broker resources and generated keys
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${HERBIE_MQTT_TLS_DIR:-}" ]]; then
+            trap 'rm -rf -- "$HERBIE_MQTT_TLS_DIR"' EXIT
+            docker compose down --volumes --remove-orphans
+          fi
+
+      - name: Upload MQTT TLS result
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mqtt-tls-result
+          path: ${{ runner.temp }}/herbie-mqtt-tls.json
+          if-no-files-found: error
+          retention-days: 14
+
+  broker-restart:
+    name: Broker restart
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMPOSE_FILE: compose.yaml
+      COMPOSE_PROJECT_NAME: herbie-mqtt-restart-${{ github.run_id }}-${{ github.run_attempt }}
+      AWS_EC2_METADATA_DISABLED: "true"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with:
+          enable-cache: true
+          version: "0.11.26"
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --all-groups
+
+      - name: Start isolated broker and DynamoDB Local
+        run: docker compose up --detach --wait --wait-timeout 90 rabbitmq dynamodb
+
+      - name: Verify queue survival and durable telemetry reconciliation
+        env:
+          HERBIE_RUN_BROKER_RESTART_SYSTEM_TESTS: "1"
+          HERBIE_MQTT_EVIDENCE_PATH: ${{ runner.temp }}/herbie-broker-restart.json
+        run: uv run --no-sync pytest backend/tests/system/test_broker_restart.py -m system --no-cov -vv -s
+
+      - name: Show service logs after failure
+        if: failure()
+        run: docker compose logs --no-color rabbitmq dynamodb
+
+      - name: Remove service resources
+        if: always()
+        run: docker compose down --volumes --remove-orphans
+
+      - name: Upload broker restart result
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: broker-restart-result
+          path: ${{ runner.temp }}/herbie-broker-restart.json
+          if-no-files-found: error
+          retention-days: 14

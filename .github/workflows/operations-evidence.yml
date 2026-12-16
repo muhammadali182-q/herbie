@@ -1,0 +1,68 @@
+name: Operations Evidence
+
+on:
+  push:
+    branches: [feat/test/integrated]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  operations-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      COMPOSE_PROJECT_NAME: herbie-operations-${{ github.run_id }}-${{ github.run_attempt }}
+      POSTGRES_DB: herbie_operations
+      POSTGRES_USER: herbie_operations_bootstrap
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with:
+          version: "0.11.26"
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --all-groups
+
+      - name: Generate disposable PostgreSQL bootstrap password
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "POSTGRES_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: Start PostgreSQL only
+        run: docker compose up --detach --wait --wait-timeout 60 postgres
+
+      - name: Run the bounded operations drills
+        id: drills
+        env:
+          HERBIE_RUN_OPERATIONS_EVIDENCE: "1"
+          HERBIE_OPERATIONS_EVIDENCE_DIR: ${{ runner.temp }}/herbie-operations-evidence
+        run: uv run --no-sync pytest backend/tests/system/test_operations_evidence.py -m system --no-cov -vv
+
+      - name: Remove disposable Compose resources
+        if: always()
+        run: docker compose down --volumes --remove-orphans
+
+      - name: Upload operations evidence
+        if: ${{ !cancelled() && (steps.drills.outcome == 'success' || steps.drills.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: operations-evidence
+          path: |
+            ${{ runner.temp }}/herbie-operations-evidence/authorization-latency.json
+            ${{ runner.temp }}/herbie-operations-evidence/observability-drill.json
+            ${{ runner.temp }}/herbie-operations-evidence/upgrade-compatibility.json
+          if-no-files-found: error
+          retention-days: 7

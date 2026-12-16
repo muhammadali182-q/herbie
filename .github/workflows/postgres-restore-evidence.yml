@@ -1,0 +1,66 @@
+name: PostgreSQL Restore Evidence
+
+on:
+  push:
+    branches: [feat/test/integrated]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMPOSE_PROJECT_NAME: herbie-postgres-restore-${{ github.run_id }}-${{ github.run_attempt }}
+      DOCKER_HOST: unix:///var/run/docker.sock
+      POSTGRES_DB: herbie_restore_drill
+      POSTGRES_USER: herbie_restore_bootstrap
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with:
+          version: "0.11.26"
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --all-groups
+
+      - name: Generate disposable PostgreSQL bootstrap password
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "POSTGRES_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: Start only the repository PostgreSQL service
+        run: docker compose --file compose.yaml up --detach --wait --wait-timeout 90 postgres
+
+      - name: Back up, restore, and reconcile synthetic PostgreSQL records
+        id: drill
+        env:
+          HERBIE_RUN_RESTORE_DRILL: "1"
+          HERBIE_RESTORE_EVIDENCE_PATH: ${{ runner.temp }}/postgres-restore-drill.json
+        run: uv run --no-sync pytest backend/tests/system/test_restore_drill.py -m system --no-cov -vv
+
+      - name: Remove disposable Compose resources and volumes
+        if: always()
+        run: docker compose --file compose.yaml down --volumes --remove-orphans
+
+      - name: Upload only the restore evidence JSON
+        if: ${{ !cancelled() && (steps.drill.outcome == 'success' || steps.drill.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: postgres-restore-evidence
+          path: ${{ runner.temp }}/postgres-restore-drill.json
+          if-no-files-found: error
+          retention-days: 7
