@@ -51,8 +51,7 @@ services:
     restart: unless-stopped
 
   minio:
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
-    command: server /data --console-address ":9001"
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-herbie}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local_only_change_me}
@@ -60,29 +59,32 @@ services:
       - "127.0.0.1:9000:9000"
       - "127.0.0.1:9001:9001"
     volumes:
-      - minio-data:/data
+      - minio-data:/bitnami/minio/data
     restart: unless-stopped
 
   api:
     profiles: ["app"]
     build:
       context: .
-    env_file:
-      - path: .env
-        required: false
     environment:
-      HERBIE_DATABASE_URL: ${HERBIE_DATABASE_URL:-postgresql+asyncpg://herbie:local_only@postgres:5432/herbie}
-      HERBIE_AMQP_URL: ${HERBIE_AMQP_URL:-amqp://herbie:local_only@rabbitmq:5672/%2F}
+      HERBIE_ENVIRONMENT: ${HERBIE_ENVIRONMENT:-local}
+      HERBIE_LOG_LEVEL: ${HERBIE_LOG_LEVEL:-INFO}
+      HERBIE_API_HOST: ${HERBIE_API_HOST:-0.0.0.0}
+      HERBIE_API_PORT: ${HERBIE_API_PORT:-8000}
+      HERBIE_CORS_ORIGINS: '${HERBIE_CORS_ORIGINS:-["http://localhost:5173","http://127.0.0.1:5173"]}'
+      HERBIE_DATABASE_URL: ${HERBIE_DATABASE_URL:-}
+      HERBIE_OIDC_ISSUER: ${HERBIE_OIDC_ISSUER:-}
+      HERBIE_OIDC_AUDIENCE: ${HERBIE_OIDC_AUDIENCE:-}
+      HERBIE_OIDC_PUBLIC_KEY: ${HERBIE_OIDC_PUBLIC_KEY:-}
       HERBIE_DYNAMODB_ENDPOINT: ${HERBIE_DYNAMODB_ENDPOINT:-http://dynamodb:8000}
-      HERBIE_S3_ENDPOINT: ${HERBIE_S3_ENDPOINT:-http://minio:9000}
+      HERBIE_DYNAMODB_REGION: ${HERBIE_DYNAMODB_REGION:-us-east-1}
+      HERBIE_DYNAMODB_TELEMETRY_TABLE: ${HERBIE_DYNAMODB_TELEMETRY_TABLE:-herbie-telemetry-local}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-herbie}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-local_only_change_me}
     ports:
       - "127.0.0.1:8080:${HERBIE_API_PORT:-8000}"
     depends_on:
       postgres:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 
@@ -91,16 +93,78 @@ services:
     build:
       context: .
     command: ["python", "-m", "herbie.worker"]
+    environment:
+      HERBIE_ENVIRONMENT: ${HERBIE_ENVIRONMENT:-local}
+      HERBIE_LOG_LEVEL: ${HERBIE_LOG_LEVEL:-INFO}
+      HERBIE_WORKER_ROLE: telemetry
+      HERBIE_DATABASE_URL: ${HERBIE_DATABASE_URL:-}
+      HERBIE_AMQP_URL: ${HERBIE_AMQP_URL:-amqp://herbie:local_only@rabbitmq:5672/%2F}
+      HERBIE_AMQP_PREFETCH: ${HERBIE_AMQP_PREFETCH:-100}
+      HERBIE_TELEMETRY_MAX_PAYLOAD_BYTES: ${HERBIE_TELEMETRY_MAX_PAYLOAD_BYTES:-65536}
+      HERBIE_TELEMETRY_MAX_FUTURE_SKEW_SECONDS: ${HERBIE_TELEMETRY_MAX_FUTURE_SKEW_SECONDS:-300}
+      HERBIE_TELEMETRY_RETRY_LIMIT: ${HERBIE_TELEMETRY_RETRY_LIMIT:-3}
+      HERBIE_TELEMETRY_RETRY_DELAY_MS: ${HERBIE_TELEMETRY_RETRY_DELAY_MS:-5000}
+      HERBIE_TELEMETRY_SHUTDOWN_TIMEOUT_SECONDS: ${HERBIE_TELEMETRY_SHUTDOWN_TIMEOUT_SECONDS:-30}
+      HERBIE_REGISTERED_DEVICES: ${HERBIE_REGISTERED_DEVICES:-[]}
+      HERBIE_DYNAMODB_ENDPOINT: ${HERBIE_DYNAMODB_ENDPOINT:-http://dynamodb:8000}
+      HERBIE_DYNAMODB_REGION: ${HERBIE_DYNAMODB_REGION:-us-east-1}
+      HERBIE_DYNAMODB_TELEMETRY_TABLE: ${HERBIE_DYNAMODB_TELEMETRY_TABLE:-herbie-telemetry-local}
+      HERBIE_TELEMETRY_EVENT_RETENTION_DAYS: ${HERBIE_TELEMETRY_EVENT_RETENTION_DAYS:-14}
+      HERBIE_TELEMETRY_REPLAY_RETENTION_DAYS: ${HERBIE_TELEMETRY_REPLAY_RETENTION_DAYS:-180}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-herbie}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-local_only_change_me}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      dynamodb:
+        condition: service_started
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+  archive-worker:
+    profiles: ["app"]
+    build:
+      context: .
+    command: ["python", "-m", "herbie.worker"]
     env_file:
       - path: .env
         required: false
     environment:
-      HERBIE_DATABASE_URL: ${HERBIE_DATABASE_URL:-postgresql+asyncpg://herbie:local_only@postgres:5432/herbie}
-      HERBIE_AMQP_URL: ${HERBIE_AMQP_URL:-amqp://herbie:local_only@rabbitmq:5672/%2F}
+      HERBIE_WORKER_ROLE: archive
       HERBIE_DYNAMODB_ENDPOINT: ${HERBIE_DYNAMODB_ENDPOINT:-http://dynamodb:8000}
+      HERBIE_DYNAMODB_REGION: ${HERBIE_DYNAMODB_REGION:-us-east-1}
+      HERBIE_DYNAMODB_TELEMETRY_TABLE: ${HERBIE_DYNAMODB_TELEMETRY_TABLE:-herbie-telemetry-local}
       HERBIE_S3_ENDPOINT: ${HERBIE_S3_ENDPOINT:-http://minio:9000}
+      HERBIE_S3_REGION: ${HERBIE_S3_REGION:-us-east-1}
+      HERBIE_S3_BUCKET: ${HERBIE_S3_BUCKET:-herbie-raw-local}
+      HERBIE_S3_ALLOW_UNSUPPORTED_PUBLIC_ACCESS_BLOCK: ${HERBIE_S3_ALLOW_UNSUPPORTED_PUBLIC_ACCESS_BLOCK:-true}
+      HERBIE_S3_ALLOW_UNENCRYPTED_OBJECTS: ${HERBIE_S3_ALLOW_UNENCRYPTED_OBJECTS:-true}
+      HERBIE_ARCHIVE_FLUSH_INTERVAL_SECONDS: ${HERBIE_ARCHIVE_FLUSH_INTERVAL_SECONDS:-5}
+      HERBIE_ARCHIVE_BATCH_LIMIT: ${HERBIE_ARCHIVE_BATCH_LIMIT:-1000}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-herbie}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-local_only_change_me}
+    depends_on:
+      dynamodb:
+        condition: service_started
+      minio:
+        condition: service_started
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+  control-worker:
+    profiles: ["control"]
+    build:
+      context: .
+    command: ["python", "-m", "herbie.worker"]
+    environment:
+      HERBIE_ENVIRONMENT: ${HERBIE_ENVIRONMENT:-local}
+      HERBIE_LOG_LEVEL: ${HERBIE_LOG_LEVEL:-INFO}
+      HERBIE_WORKER_ROLE: control
+      HERBIE_DATABASE_URL: ${HERBIE_DATABASE_URL:-}
+      HERBIE_AMQP_URL: ${HERBIE_AMQP_URL:-amqp://herbie:local_only@rabbitmq:5672/%2F}
+      HERBIE_REGISTERED_DEVICES: ${HERBIE_REGISTERED_DEVICES:-[]}
     depends_on:
       postgres:
         condition: service_healthy

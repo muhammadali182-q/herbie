@@ -1,0 +1,14 @@
+services:
+  rabbitmq:
+    ports: !override
+      - "127.0.0.1:15672:15672"
+      - target: 8883
+        host_ip: 127.0.0.1
+    volumes:
+      - ./deploy/rabbitmq/rabbitmq-tls.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - type: bind
+        source: ${HERBIE_MQTT_TLS_DIR:?set the disposable TLS directory}/broker
+        target: /etc/rabbitmq/herbie-tls
+        read_only: true
+        bind:
+          create_host_path: false
