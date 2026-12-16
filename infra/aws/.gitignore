@@ -1,0 +1,13 @@
+*.tfvars
+*.tfvars.json
+*.tfbackend
+.terraform/
+*.tfstate*
+*.tfplan
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+private/
+definitions.json

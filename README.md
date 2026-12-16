@@ -33,12 +33,14 @@ for the complete boundary.
 - [Engineering journal](docs/ENGINEERING_JOURNAL.md)
 - [Assignment 1 assumption review](docs/deliverables/d1-assumption-review.md)
 - [Architecture decision records](docs/adr/README.md)
+- [Clean-stack demonstration](docs/delivery/demo.md)
+- [Delivery report and evidence index](docs/delivery/report.md)
 
 ## Status
 
-The repository started with the Assignment 1 report. Implementation will be
-delivered in verified vertical slices. Each meaningful change must update the
-engineering journal and its corresponding tests or evidence.
+The integrated candidate has a [hosted clean-stack result](docs/evidence/clean-stack-demo-baseline.md).
+See [traceability](docs/product/traceability.md) for the distinction between
+what passed, what remains partial, and what is blocked from cloud deployment.
 
 ## Development
 
@@ -53,6 +55,13 @@ uv run pytest
 PostgreSQL, RabbitMQ/MQTT, DynamoDB Local, and MinIO are defined in
 `compose.yaml`. See the [local development runbook](docs/runbooks/local-development.md)
 for setup, service endpoints, validation, and reset instructions.
+
+On a Docker-enabled machine with the default local Docker context, run the
+isolated demonstration from this checkout:
+
+```sh
+uv run python tools/demo/run.py
+```
 
 ## License
 
