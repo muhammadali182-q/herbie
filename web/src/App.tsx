@@ -5,7 +5,7 @@ import { DashboardHttpError, loadDashboard, parseTenantId } from "./dashboard";
 import type { DashboardData } from "./dashboard";
 import { BillingPanels, SessionsPanels } from "./WorkflowPanels";
 
-const navigation = ["Overview", "Sites", "Chargers", "Sessions", "Billing"] as const;
+const navigation = ["Overview", "Sites", "Chargers", "Sessions", "Billing", "Scaling & MapReduce"] as const;
 const previewSiteCount = 8;
 const numbers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 
@@ -332,7 +332,7 @@ function App() {
             <button
               aria-current={item === view ? "page" : undefined}
               className={item === view ? "nav-item active" : "nav-item"}
-              disabled={item !== "Overview" && !data}
+              disabled={item !== "Overview" && item !== "Scaling & MapReduce" && !data}
               key={item}
               onClick={() => setView(item)}
               type="button"
@@ -369,7 +369,7 @@ function App() {
           </div>
         </header>
 
-        <form aria-labelledby="tenant-access" autoComplete="off" className="panel access-panel" onSubmit={handleSubmit}>
+        <form aria-labelledby="tenant-access" autoComplete="off" className="panel access-panel" onSubmit={handleSubmit} style={view === "Scaling & MapReduce" ? { display: "none" } : undefined}>
           <h2 id="tenant-access">Load a tenant snapshot</h2>
           <p className="panel-note" id="token-hint">Paste a short-lived bearer token. It is cleared from the form when sent and is not saved.</p>
           <div className="access-fields">
@@ -414,7 +414,13 @@ function App() {
           {state.status === "error" ? <p className="access-error" role="alert">{state.message}</p> : null}
         </form>
 
-        {view === "Overview" ? (
+        {view === "Scaling & MapReduce" ? (
+          <iframe
+            src="http://127.0.0.1:8050"
+            style={{ width: "100%", height: "80vh", border: 0 }}
+            title="Scaling and MapReduce results"
+          />
+        ) : view === "Overview" ? (
           <>
             <section className="grid-summary" aria-label="Tenant fleet summary">
               {metrics.map(({ label, value, detail }) => (
