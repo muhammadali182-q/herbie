@@ -20,7 +20,7 @@ dependencies = [
   "psycopg[binary]>=3.3,<4",
   "pydantic-settings>=2.11,<3",
   "PyJWT[crypto]>=2.11,<3",
-  "structlog>=25.4,<26",
+  "structlog>=25.4,<27",
   "uvicorn[standard]>=0.38,<1",
 ]
 
