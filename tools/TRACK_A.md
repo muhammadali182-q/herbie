@@ -16,7 +16,7 @@ Each run takes about 12 minutes: two compressed days of 6 minutes each, with loa
 
 Test conditions to state with the results: each worker is limited to 0.2 of a CPU core, the local database is kept in memory, billing metering and archiving are off, and CPU utilisation is not recorded.
 
-# Track A: MapReduce
+## Track A: MapReduce
 
 Reads the archived readings from MinIO and totals energy, samples, faults and utilisation per tenant and charger for each day.
 
@@ -36,15 +36,15 @@ uv run python tools/mapreduce/demo.py
 
 It sends 600 readings from 30 chargers, including idle and faulty ones, waits for them to be archived, and compares the MapReduce totals with what was sent. It restarts the local database in memory.
 
-# Track A: dashboard
+## Track A: dashboard
 
 ```sh
 uv run python tools/dashboard/serve.py
 ```
 
-Opens http://127.0.0.1:8050. It reads the CSV files of the autoscaler runs and `mapreduce-result.json` from the repository root. Start an autoscaler run in another window to watch it live.
+Opens <http://127.0.0.1:8050>. It reads the CSV files of the autoscaler runs and `mapreduce-result.json` from the repository root. Start an autoscaler run in another window to watch it live.
 
-# Run the whole app
+## Run the whole app
 
 ```sh
 uv run python tools/app/start.py
