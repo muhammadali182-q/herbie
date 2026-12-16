@@ -1,0 +1,118 @@
+{
+  "files": 138,
+  "chargers": [
+    {
+      "tenant": "6baf6b45-f88f-44b5-b7c6-1b4c8001bf40",
+      "charger": "c057ff1e-ae11-4462-b716-83eaeaebd43e",
+      "connector": 1,
+      "day": "2026-12-13",
+      "energy_wh": 0,
+      "samples": 108,
+      "charging": 0,
+      "faults": 4
+    },
+    {
+      "tenant": "6baf6b45-f88f-44b5-b7c6-1b4c8001bf40",
+      "charger": "c10ad6b1-9514-4cab-b168-c61b7f2ba7f3",
+      "connector": 1,
+      "day": "2026-12-13",
+      "energy_wh": 359,
+      "samples": 108,
+      "charging": 102,
+      "faults": 0
+    },
+    {
+      "tenant": "6baf6b45-f88f-44b5-b7c6-1b4c8001bf40",
+      "charger": "e077f61e-988f-4f4d-8e80-0f4b2796b148",
+      "connector": 1,
+      "day": "2026-12-13",
+      "energy_wh": 112,
+      "samples": 108,
+      "charging": 41,
+      "faults": 0
+    },
+    {
+      "tenant": "ac23fcb1-81bf-404f-a41b-672f712cfbb6",
+      "charger": "1c7ef3c5-4c01-4b94-bbd8-21cd55d6606b",
+      "connector": 1,
+      "day": "2026-12-13",
+      "energy_wh": 112,
+      "samples": 108,
+      "charging": 41,
+      "faults": 0
+    },
+    {
+      "tenant": "ac23fcb1-81bf-404f-a41b-672f712cfbb6",
+      "charger": "544606ca-03a5-4656-9775-d92c83157c1c",
+      "connector": 1,
+      "day": "2026-12-13",
+      "energy_wh": 0,
+      "samples": 108,
+      "charging": 0,
+      "faults": 0
+    },
+    {
+      "tenant": "ac23fcb1-81bf-404f-a41b-672f712cfbb6",
+      "charger": "5664cdc3-364f-473e-aae8-dacc5f8b9959",
+      "connector": 1,
+      "day": "2026-12-13",
+      "energy_wh": 357,
+      "samples": 108,
+      "charging": 102,
+      "faults": 0
+    },
+    {
+      "tenant": "bca36dd1-c2d1-42d9-a6d8-b155f2589ef3",
+      "charger": "0dce0e64-0246-471d-81b4-2fbd9089814d",
+      "connector": 1,
+      "day": "2026-12-13",
+      "energy_wh": 357,
+      "samples": 108,
+      "charging": 102,
+      "faults": 0
+    },
+    {
+      "tenant": "bca36dd1-c2d1-42d9-a6d8-b155f2589ef3",
+      "charger": "1400170a-fabc-4e12-8616-3ce45b4983c0",
+      "connector": 1,
+      "day": "2026-12-13",
+      "energy_wh": 112,
+      "samples": 108,
+      "charging": 41,
+      "faults": 0
+    },
+    {
+      "tenant": "bca36dd1-c2d1-42d9-a6d8-b155f2589ef3",
+      "charger": "480e38d0-b131-4525-bd8f-bf39ae74c843",
+      "connector": 1,
+      "day": "2026-12-13",
+      "energy_wh": 0,
+      "samples": 108,
+      "charging": 0,
+      "faults": 0
+    }
+  ],
+  "tenants": {
+    "6baf6b45-f88f-44b5-b7c6-1b4c8001bf40 2026-12-13": {
+      "energy_wh": 471,
+      "samples": 324,
+      "charging": 143,
+      "faults": 4,
+      "utilisation": 0.441
+    },
+    "ac23fcb1-81bf-404f-a41b-672f712cfbb6 2026-12-13": {
+      "energy_wh": 469,
+      "samples": 324,
+      "charging": 143,
+      "faults": 0,
+      "utilisation": 0.441
+    },
+    "bca36dd1-c2d1-42d9-a6d8-b155f2589ef3 2026-12-13": {
+      "energy_wh": 469,
+      "samples": 324,
+      "charging": 143,
+      "faults": 0,
+      "utilisation": 0.441
+    }
+  }
+}
