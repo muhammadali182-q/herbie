@@ -12,7 +12,7 @@ def test_settings_use_safe_local_defaults() -> None:
     assert settings.environment == "local"
     assert settings.api_host == "127.0.0.1"
     assert settings.api_port == 8000
-    assert "localhost" in settings.database_url
+    assert settings.database_url is None
     assert settings.amqp_prefetch == 100
     assert settings.telemetry_max_payload_bytes == 65_536
     assert settings.registered_devices == ()

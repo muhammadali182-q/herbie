@@ -1,0 +1,7 @@
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:${HERBIE_PG_PORT:-5432}:5432"
+  api:
+    ports: !override
+      - "127.0.0.1:${HERBIE_API_HOST_PORT:-8080}:${HERBIE_API_PORT:-8000}"

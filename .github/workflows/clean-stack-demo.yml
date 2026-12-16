@@ -1,0 +1,42 @@
+name: Clean Stack Demo
+
+on:
+  push:
+    branches: [feat/test/integrated]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clean-stack-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        with:
+          version: "0.11.26"
+
+      - name: Run disposable Compose demonstration
+        id: demo
+        run: uv run --locked python tools/demo/run.py --evidence "$RUNNER_TEMP/herbie-clean-stack-demo.json"
+
+      - name: Upload observed demo evidence
+        if: ${{ !cancelled() && (steps.demo.outcome == 'success' || steps.demo.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: herbie-clean-stack-demo
+          path: ${{ runner.temp }}/herbie-clean-stack-demo.json
+          if-no-files-found: error
+          retention-days: 7

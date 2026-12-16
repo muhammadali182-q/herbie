@@ -24,5 +24,17 @@ versioning once releases begin.
 - Deterministic Paho MQTT 5/3.1.1 simulator publishing with one stable client ID
   per selected charger, QoS 1 PUBACK accounting, TLS configuration, bounded
   reconnect backoff, and synchronized or seeded-jitter reporting modes.
+- PostgreSQL tenant and fleet migrations, active-membership authorization,
+  scoped fleet and tariff APIs, and fleet-filtered latest telemetry reads.
+- Operator console reads for authorized sites, chargers, tariffs, and latest
+  telemetry, with pagination and request isolation on tenant changes.
+- Idempotent charging sessions, serialized power reservations, and versioned
+  device commands and acknowledgements on a separate durable queue.
+- Session metering from accepted telemetry, immutable tariff snapshots and
+  charges, and repeatable platform invoices reconciled to transition events.
+- Operator-reviewed Terraform demo and prod-like profiles, with deployment,
+  rollback, restore, offboarding, and teardown procedures.
+- Hosted evidence harnesses for TLS, broker recovery, load and operations, and
+  an isolated clean-stack demo covering the charging and billing workflow.
 
 [Unreleased]: https://github.com/muhammadali182-q/herbie/compare/main...HEAD

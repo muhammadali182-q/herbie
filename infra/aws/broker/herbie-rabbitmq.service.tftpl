@@ -1,0 +1,27 @@
+[Unit]
+Description=Private H.E.R.B.I.E. RabbitMQ smoke node
+Requires=docker.service
+After=docker.service network-online.target
+ConditionPathExists=/etc/herbie-broker/definitions.json
+ConditionPathExists=/etc/herbie-broker/tls/ca.pem
+ConditionPathExists=/etc/herbie-broker/tls/server.pem
+ConditionPathExists=/etc/herbie-broker/tls/server.key
+
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=45
+ExecStart=/usr/bin/docker run --rm --pull=never --name=herbie-rabbitmq --hostname=herbie-broker \
+  --publish=0.0.0.0:5671:5671 --publish=0.0.0.0:8883:8883 \
+  --cpus=1 --memory=1g --memory-swap=1g --security-opt=no-new-privileges \
+  --log-driver=local --log-opt=max-size=10m --log-opt=max-file=3 \
+  --mount=type=volume,src=herbie-rabbitmq-data,dst=/var/lib/rabbitmq \
+  --mount=type=bind,src=/etc/herbie-broker/rabbitmq.conf,dst=/etc/rabbitmq/rabbitmq.conf,readonly \
+  --mount=type=bind,src=/etc/herbie-broker/enabled_plugins,dst=/etc/rabbitmq/enabled_plugins,readonly \
+  --mount=type=bind,src=/etc/herbie-broker/tls,dst=/etc/rabbitmq/tls,readonly \
+  --mount=type=bind,src=/etc/herbie-broker/definitions.json,dst=/etc/rabbitmq/definitions.json,readonly \
+  ${image}
+ExecStop=-/usr/bin/docker stop --time=30 herbie-rabbitmq
+
+[Install]
+WantedBy=multi-user.target
