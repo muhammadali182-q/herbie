@@ -26,7 +26,10 @@ def read_rows(path):
 
 def collect():
     runs, latest = {}, None
-    files = sorted(Path().glob("autoscaler-*.csv"), key=lambda p: p.stat().st_mtime)
+    files = sorted(
+        (Path("artifacts") / "autoscaler").glob("autoscaler-*.csv"),
+        key=lambda p: p.stat().st_mtime,
+    )
     for path in files:
         rows = read_rows(path)
         if not rows:

@@ -178,7 +178,9 @@ def main():
     sender = threading.Thread(target=publish, args=(a, stop, sent), daemon=True)
     sender.start()
     begin = time.monotonic()
-    name = f"autoscaler-{a.policy}-{datetime.now():%H%M%S}.csv"
+    output_dir = os.path.join("artifacts", "autoscaler")
+    os.makedirs(output_dir, exist_ok=True)
+    name = os.path.join(output_dir, f"autoscaler-{a.policy}-{datetime.now():%H%M%S}.csv")
     log = open(name, "w", newline="")
     writer = None
     try:

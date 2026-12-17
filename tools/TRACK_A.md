@@ -42,7 +42,7 @@ It sends 600 readings from 30 chargers, including idle and faulty ones, waits fo
 uv run python tools/dashboard/serve.py
 ```
 
-Opens <http://127.0.0.1:8050>. It reads the CSV files of the autoscaler runs and `mapreduce-result.json` from the repository root. Start an autoscaler run in another window to watch it live.
+Opens <http://127.0.0.1:8050>. It reads autoscaler run CSVs from `artifacts/autoscaler/` and `mapreduce-result.json` from the repository root. Start an autoscaler run in another window to watch it live. Historical worker-run CSVs are kept in `artifacts/workers/`.
 
 ## Run the whole app
 
