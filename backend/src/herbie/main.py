@@ -8,8 +8,9 @@ from typing import Any
 import boto3
 import structlog
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
+from psycopg import OperationalError
 from pydantic import BaseModel
 
 from herbie import __version__
@@ -104,8 +105,19 @@ def create_app(
         )
 
     @application.get("/health/ready", response_model=HealthResponse, tags=["health"])
-    async def readiness() -> HealthResponse:
-        # Process readiness does not report downstream store health.
+    async def readiness(response: Response) -> HealthResponse:
+        if fleet is not None:
+            try:
+                await fleet.check_ready()
+            except OperationalError:
+                logger.warning("readiness_database_unavailable")
+                response.status_code = 503
+                return HealthResponse(
+                    status="degraded",
+                    service="api",
+                    version=__version__,
+                    environment=app_settings.environment,
+                )
         return HealthResponse(
             status="ready",
             service="api",

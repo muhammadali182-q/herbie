@@ -1,12 +1,19 @@
 """API foundation tests."""
 
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
+from psycopg import AsyncConnection, OperationalError
+from pydantic import SecretStr
 
 from herbie import main
 from herbie.config import Settings
 from herbie.main import create_app
+from herbie.tenancy.fleet import PostgresFleet
+
+_TEST_DSN = "postgresql://herbie_api@postgres.invalid/herbie"
 
 
 def test_liveness_identifies_the_running_service() -> None:
@@ -32,6 +39,46 @@ def test_readiness_is_explicit_about_foundation_state() -> None:
 
     assert response.status_code == 200
     assert response.json()["status"] == "ready"
+
+
+def test_readiness_verifies_database_when_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    connection = MagicMock(spec=AsyncConnection)
+    connection.__aenter__.return_value = connection
+    connection.set_isolation_level = AsyncMock()
+    connection.execute = AsyncMock()
+    monkeypatch.setattr(AsyncConnection, "connect", AsyncMock(return_value=connection))
+
+    app = create_app(
+        Settings(environment="test", database_url=SecretStr(_TEST_DSN), _env_file=None)
+    )
+
+    with TestClient(app) as client:
+        response = client.get("/health/ready")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+    connection.execute.assert_awaited_once_with("SELECT 1")
+
+
+def test_readiness_returns_503_when_database_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fail_ready(self: PostgresFleet) -> None:
+        raise OperationalError("database down")
+
+    monkeypatch.setattr(PostgresFleet, "check_ready", fail_ready)
+    app = create_app(
+        Settings(environment="test", database_url=SecretStr(_TEST_DSN), _env_file=None)
+    )
+
+    with TestClient(app) as client:
+        response = client.get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "degraded",
+        "service": "api",
+        "version": "0.1.0",
+        "environment": "test",
+    }
 
 
 def test_metadata_declares_protocol_and_phase() -> None:

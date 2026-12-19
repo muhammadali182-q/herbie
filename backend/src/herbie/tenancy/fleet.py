@@ -103,6 +103,11 @@ class PostgresFleet:
             await connection.set_isolation_level(IsolationLevel.READ_COMMITTED)
             yield connection
 
+    async def check_ready(self) -> None:
+        """Verify that PostgreSQL accepts connections and answers a trivial query."""
+        async with self._connection() as connection:
+            await connection.execute("SELECT 1")
+
     @asynccontextmanager
     async def transaction(
         self, principal: Principal, requested_tenant: UUID, *, write: bool = False
