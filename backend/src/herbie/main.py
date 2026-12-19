@@ -1,14 +1,15 @@
 """HTTP API entry point."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from functools import cache
+from time import perf_counter
 from typing import Any
 
 import boto3
 import structlog
 import uvicorn
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from psycopg import OperationalError
 from pydantic import BaseModel
@@ -16,6 +17,7 @@ from pydantic import BaseModel
 from herbie import __version__
 from herbie.config import Settings, get_settings
 from herbie.logging import configure_logging
+from herbie.metrics import ApiMetrics, ApiMetricsSnapshot
 from herbie.telemetry.dynamodb import DynamoTelemetryRepository
 from herbie.telemetry.repository import TelemetryRepository
 from herbie.tenancy.api import tenant_router
@@ -74,6 +76,18 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "If-Match"],
     )
+    metrics = ApiMetrics()
+
+    @application.middleware("http")
+    async def track_request_metrics(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        started = perf_counter()
+        response = await call_next(request)
+        if request.url.path != "/api/v1/metrics":
+            metrics.record(response.status_code, (perf_counter() - started) * 1000.0)
+        return response
 
     @cache
     def telemetry() -> TelemetryRepository:
@@ -150,6 +164,10 @@ def create_app(
             protocol="simplified-mqtt-v1",
             phase="foundation",
         )
+
+    @application.get("/api/v1/metrics", response_model=ApiMetricsSnapshot, tags=["platform"])
+    async def api_metrics() -> ApiMetricsSnapshot:
+        return metrics.snapshot()
 
     return application
 
