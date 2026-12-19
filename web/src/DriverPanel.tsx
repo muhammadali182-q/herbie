@@ -112,7 +112,7 @@ export function DriverPanel({
                 </select>
               </label>
               <div className="action-submit">
-                <button className="outline-button" disabled={busy || !activeChoice} type="submit">Start charging</button>
+                <button className="primary-button" disabled={busy || !activeChoice} type="submit">Start charging</button>
               </div>
             </div>
           </form>

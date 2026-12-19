@@ -291,13 +291,21 @@ export function extractAlerts(data: DashboardData, nowMs = Date.now()): Connecto
       const reading = chargerReadings?.get(connector.id);
       if (!reading) continue;
       if (reading.payload.status === "faulted") {
+        const formatted = new Intl.DateTimeFormat("en-US", {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+          timeZone: "UTC",
+        }).format(Date.parse(reading.occurred_at));
         alerts.push({
           kind: "faulted",
           siteName,
           chargerId: charger.id,
           chargerName: charger.name,
           connectorId: connector.id,
-          detail: `Fault reported at ${reading.occurred_at}`,
+          detail: `Fault reported ${formatted} UTC`,
         });
       }
       if (site?.offline_alert_after_s !== null && site?.offline_alert_after_s !== undefined) {

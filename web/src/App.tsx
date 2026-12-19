@@ -264,7 +264,7 @@ function SitesPanel({ sites, onOpen, headingRef, busy = false, onSaveSite }: {
               <input onChange={(event) => setMaintenanceEnd(event.currentTarget.value)} type="datetime-local" value={maintenanceEnd} />
             </label>
             <div className="action-submit">
-              <button className="outline-button" disabled={busy} type="submit">Add site</button>
+              <button className="primary-button" disabled={busy} type="submit">Add site</button>
             </div>
           </div>
         </form>
@@ -357,7 +357,7 @@ function ChargersPanel({ data, headingRef, busy = false, onSaveCharger }: {
               <input min={1} onChange={(event) => setPowerLimitW(event.currentTarget.value)} required type="number" value={powerLimitW} />
             </label>
             <div className="action-submit">
-              <button className="outline-button" disabled={busy} type="submit">Register charger</button>
+              <button className="primary-button" disabled={busy} type="submit">Register charger</button>
             </div>
           </div>
         </form>
@@ -449,7 +449,7 @@ function TariffsPanel({ tariffs, preview = false, busy = false, onCreateTariff }
               <input min={0} onChange={(event) => setSessionFeeMinor(event.currentTarget.value)} required type="number" value={sessionFeeMinor} />
             </label>
             <div className="action-submit">
-              <button className="outline-button" disabled={busy} type="submit">Add tariff</button>
+              <button className="primary-button" disabled={busy} type="submit">Add tariff</button>
             </div>
           </div>
         </form>
@@ -830,7 +830,7 @@ function App() {
               />
             </label>
             <div className="access-actions">
-              <button className="outline-button" type="submit">Load snapshot</button>
+              <button className="primary-button" type="submit">Load snapshot</button>
               {data ? (
                 <button
                   className="outline-button"
@@ -871,7 +871,7 @@ function App() {
                 <div className="panel-heading">
                   <h2 id="platform-health-heading" ref={detailHeading} tabIndex={-1}>Platform health</h2>
                   <button
-                    className="outline-button"
+                    className="primary-button"
                     disabled={healthLoading}
                     onClick={() => {
                       setHealthLoading(true);
@@ -918,8 +918,8 @@ function App() {
             </div>
           ) : (
             <iframe
+              className="ops-frame"
               src={scalingDashboardUrl}
-              style={{ width: "100%", height: "80vh", border: 0 }}
               title="Scaling and MapReduce results"
             />
           )

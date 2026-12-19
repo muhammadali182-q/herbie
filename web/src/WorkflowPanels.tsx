@@ -203,7 +203,7 @@ export function BillingPanels({ data, headingRef, busy = false, onFinalizeCharge
                 />
               </label>
               <div className="action-submit">
-                <button className="outline-button" disabled={busy} type="submit">Generate invoice</button>
+                <button className="primary-button" disabled={busy} type="submit">Generate invoice</button>
               </div>
             </div>
           </form>
