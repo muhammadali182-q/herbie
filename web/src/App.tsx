@@ -246,7 +246,7 @@ function SitesPanel({ sites, onOpen, headingRef, busy = false, onSaveSite }: {
 
       {!onOpen && onSaveSite ? (
         <form className="action-form" onSubmit={handleAddSite}>
-          <div className="action-grid">
+          <div className="action-grid action-grid-sites">
             <label>
               Site name
               <input onChange={(event) => setName(event.currentTarget.value)} placeholder="East Hub" required value={name} />

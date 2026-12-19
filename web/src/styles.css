@@ -647,13 +647,13 @@ footer {
 
 .session-list {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 
 .workflow-group .session-list > li.session-card {
-  padding: 16px 18px;
+  padding: 22px 24px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: #f8f9fb;
 }
 
@@ -662,7 +662,7 @@ footer {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 16px;
 }
 
 .session-id {
@@ -715,9 +715,9 @@ footer {
 
 .workflow-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
-  gap: 10px 16px;
-  margin: 8px 0 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr));
+  gap: 12px 18px;
+  margin: 10px 0 0;
   overflow-wrap: anywhere;
 }
 
@@ -905,6 +905,17 @@ footer {
   grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
   gap: 16px;
   align-items: end;
+}
+
+.action-grid-sites {
+  grid-template-columns: minmax(135px, 1.15fr) minmax(105px, 0.85fr) minmax(100px, 0.8fr) minmax(170px, 1.25fr) minmax(170px, 1.25fr) auto;
+  gap: 12px;
+}
+
+@media (max-width: 1180px) {
+  .action-grid-sites {
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  }
 }
 
 .action-grid label {
