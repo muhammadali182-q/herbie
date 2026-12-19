@@ -19,6 +19,7 @@ import {
 } from "./dashboard";
 import type { ConnectorAlert, DashboardData, PlatformHealth } from "./dashboard";
 import { DriverPanel } from "./DriverPanel";
+import { SelectField } from "./SelectField";
 import { BillingPanels, SessionsPanels } from "./WorkflowPanels";
 
 type Portal = "operator" | "driver" | "ops";
@@ -292,13 +293,16 @@ function SitesPanel({ sites, onOpen, headingRef, busy = false, onSaveSite }: {
                   ) : null}
                 </div>
                 {share !== null ? (
-                  <div aria-hidden="true" className="capacity-track">
-                    <span style={{ width: `${Math.min(100, Math.max(0, share))}%` }} />
+                  <div className="capacity-row">
+                    <div aria-hidden="true" className="capacity-track">
+                      <span style={{ width: `${Math.min(100, Math.max(0, share))}%` }} />
+                    </div>
+                    <span className="capacity-pct">{numbers.format(Math.round(share))}%</span>
                   </div>
                 ) : <span className="track-note">No load ratio available</span>}
                 <div className="site-stat">
-                  <strong>{powerW === null ? "No reading" : `${formatPower(powerW)} reported`}</strong>
-                  <span>{formatPower(site.power_limit_w)} configured{share === null ? "" : ` / ${numbers.format(share)}% of limit`}</span>
+                  <strong>{powerW === null ? "No reading" : `${formatPower(powerW)}`}</strong>
+                  <span>of {formatPower(site.power_limit_w)} limit</span>
                 </div>
               </article>
             );
@@ -345,11 +349,12 @@ function ChargersPanel({ data, headingRef, busy = false, onSaveCharger }: {
           <div className="action-grid">
             <label>
               Site
-              <select onChange={(event) => setSiteId(event.currentTarget.value)} value={effectiveSiteId}>
-                {data.sites.map((site) => (
-                  <option key={site.id} value={site.id}>{site.name}</option>
-                ))}
-              </select>
+              <SelectField
+                ariaLabel="Site"
+                onChange={setSiteId}
+                options={data.sites.map((site) => ({ value: site.id, label: site.name }))}
+                value={effectiveSiteId}
+              />
             </label>
             <label>
               Charger name
@@ -830,7 +835,8 @@ function App() {
           onSubmit={handleSubmit}
           style={
             portal === "ops" ||
-            (data !== null && ((portal === "operator" && view !== "Overview") || portal === "driver"))
+            (data !== null && portal === "operator" && view !== "Overview") ||
+            (data !== null && portal === "driver" && driverView !== "Charge")
               ? { display: "none" }
               : undefined
           }

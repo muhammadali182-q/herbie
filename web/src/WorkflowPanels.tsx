@@ -25,6 +25,7 @@ function money(amount: number, currency: string) {
 export function SessionsPanels({ data, headingRef }: PanelProps) {
   const siteNames = new Map(data.sites.map(({ id, name }) => [id, name]));
   const chargerNames = new Map(data.chargers.map(({ id, name }) => [id, name]));
+  const tariffNames = new Map(data.tariffs.map(({ id, name }) => [id, name]));
 
   return (
     <div className="workflow-stack">
@@ -36,25 +37,35 @@ export function SessionsPanels({ data, headingRef }: PanelProps) {
           const sessions = data.sessions.filter((session) => session.state === state);
           return (
             <section aria-labelledby={`${state}-sessions`} className="workflow-group" key={state}>
-              <h3 id={`${state}-sessions`}>{state === "active" ? "Active sessions" : "Stopped sessions"}</h3>
+              <div className="group-header">
+                <h3 id={`${state}-sessions`}>{state === "active" ? "Active sessions" : "Stopped sessions"}</h3>
+                <span className="group-count">{sessions.length}</span>
+              </div>
               {sessions.length ? (
-                <ul className="workflow-list" role="list">
-                  {sessions.map((session) => (
-                    <li key={session.id}>
-                      <strong>Session {session.id}</strong>
-                      <dl className="workflow-fields">
-                        <div><dt>Site</dt><dd>{siteNames.get(session.site_id) ?? session.site_id}</dd></div>
-                        <div><dt>Charger</dt><dd>{chargerNames.get(session.charger_id) ?? session.charger_id} / Connector {session.connector_id}</dd></div>
-                        <div><dt>Started</dt><dd><Timestamp value={session.started_at} /></dd></div>
-                        {session.stopped_at !== null ? <div><dt>Stopped</dt><dd><Timestamp value={session.stopped_at} /></dd></div> : null}
-                        <div><dt>Allocation weight</dt><dd>{integers.format(session.weight)}</dd></div>
-                        <div>
-                          <dt>Tariff snapshot</dt>
-                          <dd>{session.tariff_id === null ? "No tariff assigned" : `${session.tariff_id} / v${session.tariff_version}`}</dd>
+                <ul className="workflow-list session-list" role="list">
+                  {sessions.map((session) => {
+                    const tariffLabel = session.tariff_id === null
+                      ? "No tariff"
+                      : `${tariffNames.get(session.tariff_id) ?? session.tariff_id.slice(0, 8)} · v${session.tariff_version}`;
+                    return (
+                      <li className="session-card" key={session.id}>
+                        <div className="session-card-head">
+                          <span className={state === "active" ? "status-pill status-active" : "status-pill status-stopped"}>
+                            {state}
+                          </span>
+                          <strong className="session-id">Session {session.id}</strong>
                         </div>
-                      </dl>
-                    </li>
-                  ))}
+                        <dl className="workflow-fields">
+                          <div><dt>Site</dt><dd>{siteNames.get(session.site_id) ?? session.site_id}</dd></div>
+                          <div><dt>Charger</dt><dd>{chargerNames.get(session.charger_id) ?? session.charger_id} / Connector {session.connector_id}</dd></div>
+                          <div><dt>Started</dt><dd><Timestamp value={session.started_at} /></dd></div>
+                          {session.stopped_at !== null ? <div><dt>Stopped</dt><dd><Timestamp value={session.stopped_at} /></dd></div> : null}
+                          <div><dt>Allocation weight</dt><dd>{integers.format(session.weight)}</dd></div>
+                          <div><dt>Tariff</dt><dd>{tariffLabel}</dd></div>
+                        </dl>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : <p className="panel-note">No {state} sessions for this tenant.</p>}
             </section>
@@ -168,7 +179,7 @@ export function BillingPanels({ data, headingRef, busy = false, onFinalizeCharge
                   <div><dt>Energy charge</dt><dd>{money(charge.energy_minor, charge.currency)}</dd></div>
                   <div><dt>Session fee</dt><dd>{money(charge.session_fee_minor, charge.currency)}</dd></div>
                   <div><dt>Energy rate</dt><dd>{money(charge.energy_minor_per_kwh, charge.currency)} / kWh</dd></div>
-                  <div><dt>Tariff snapshot</dt><dd>{charge.tariff_id} / v{charge.tariff_version}</dd></div>
+                  <div><dt>Tariff</dt><dd>{data.tariffs.find((t) => t.id === charge.tariff_id)?.name ?? charge.tariff_id.slice(0, 8)} · v{charge.tariff_version}</dd></div>
                   <div><dt>Charged at</dt><dd><Timestamp value={charge.charged_at} /></dd></div>
                 </dl>
               </li>

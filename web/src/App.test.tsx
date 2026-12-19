@@ -434,10 +434,12 @@ describe("tenant operator console", () => {
     expect(screen.getByRole("heading", { name: "Driver" })).toBeInTheDocument();
 
     // Connector 1 has an active session and must be marked disabled (In use); Connector 2 is available.
+    fireEvent.click(screen.getByRole("button", { name: "Available charger" }));
     const busyOption = screen.getByRole("option", { name: /Charger One #1 \(In use\)/ });
     expect(busyOption).toBeDisabled();
     const freeOption = screen.getByRole("option", { name: /Charger One #2 \(Available\)/ });
     expect(freeOption).not.toBeDisabled();
+    fireEvent.click(freeOption);
 
     fireEvent.click(screen.getByRole("button", { name: "Start charging" }));
     expect(await screen.findByText("Start charging completed.")).toBeInTheDocument();

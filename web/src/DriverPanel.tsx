@@ -3,6 +3,7 @@ import type { FormEvent, Ref } from "react";
 
 import { formatCurrency } from "./dashboard";
 import type { DashboardData } from "./dashboard";
+import { SelectField } from "./SelectField";
 
 const integers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const numbers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -138,24 +139,21 @@ export function DriverPanel({
           <h2 id="driver-heading" ref={headingRef} tabIndex={-1}>Driver</h2>
         </div>
         {data.sites.length > 0 ? (
-          <form className="kiosk-steps action-grid" onSubmit={handleStart}>
+          <form className="kiosk-steps" onSubmit={handleStart}>
             <div className="kiosk-step">
               <span className="kiosk-step-label">
                 <span className="kiosk-step-num">1</span>
                 Select location
               </span>
-              <select
-                aria-label="Select location"
-                onChange={(event) => {
-                  setSelectedSiteId(event.currentTarget.value);
+              <SelectField
+                ariaLabel="Select location"
+                onChange={(next) => {
+                  setSelectedSiteId(next);
                   setSelectedConnector("");
                 }}
+                options={data.sites.map((site) => ({ value: site.id, label: site.name }))}
                 value={activeSiteId}
-              >
-                {data.sites.map((site) => (
-                  <option key={site.id} value={site.id}>{site.name}</option>
-                ))}
-              </select>
+              />
             </div>
 
             {activeSiteId ? (
@@ -164,18 +162,17 @@ export function DriverPanel({
                   <span className="kiosk-step-num">2</span>
                   Select available charger
                 </span>
-                <select
-                  aria-label="Available charger"
-                  onChange={(event) => setSelectedConnector(event.currentTarget.value)}
+                <SelectField
+                  ariaLabel="Available charger"
+                  onChange={setSelectedConnector}
+                  options={siteConnectors.map((item) => ({
+                    value: item.key,
+                    label: `${item.chargerName} #${item.connectorId} (${item.statusLabel})`,
+                    disabled: item.disabled,
+                  }))}
+                  placeholder="No available connectors at this site"
                   value={activeKey}
-                >
-                  {!activeChoice ? <option value="">No available connectors at this site</option> : null}
-                  {siteConnectors.map((item) => (
-                    <option disabled={item.disabled} key={item.key} value={item.key}>
-                      {item.chargerName} #{item.connectorId} ({item.statusLabel})
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             ) : null}
 
@@ -185,18 +182,18 @@ export function DriverPanel({
                   <span className="kiosk-step-num">3</span>
                   Confirm pricing tariff
                 </span>
-                <select
-                  aria-label="Pricing tariff"
-                  onChange={(event) => setSelectedTariff(event.currentTarget.value)}
+                <SelectField
+                  ariaLabel="Pricing tariff"
+                  onChange={setSelectedTariff}
+                  options={[
+                    { value: "", label: "No tariff" },
+                    ...data.tariffs.map((tariff) => ({
+                      value: tariff.id,
+                      label: `${tariff.name} (${formatCurrency(tariff.energy_minor_per_kwh, tariff.currency)}/kWh + ${formatCurrency(tariff.session_fee_minor, tariff.currency)} fee)`,
+                    })),
+                  ]}
                   value={activeTariff}
-                >
-                  <option value="">No tariff</option>
-                  {data.tariffs.map((tariff) => (
-                    <option key={tariff.id} value={tariff.id}>
-                      {tariff.name} ({formatCurrency(tariff.energy_minor_per_kwh, tariff.currency)}/kWh + {formatCurrency(tariff.session_fee_minor, tariff.currency)} fee)
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             ) : null}
 
