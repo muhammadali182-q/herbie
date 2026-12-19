@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     )
     tenant_rate_limit_per_minute: int = Field(default=600, ge=0, le=100_000)
     tenant_rate_limit_burst: int = Field(default=120, ge=1, le=100_000)
+    platform_session_rate_minor: int = Field(default=5, ge=0, le=100_000)
 
     database_url: SecretStr | None = None
     oidc_issuer: str | None = None

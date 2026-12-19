@@ -165,8 +165,16 @@ class SessionStore:
         rows = await self.tx.rows(
             """
             SELECT s.id IS NOT NULL
-                OR COALESCE(a.applied_w <> 0 OR a.version <> a.applied_version, false) AS occupied
+                OR COALESCE(a.applied_w <> 0 OR a.version <> a.applied_version, false) AS occupied,
+                (
+                    site.maintenance_start IS NOT NULL
+                    AND site.maintenance_end IS NOT NULL
+                    AND statement_timestamp() >= site.maintenance_start
+                    AND statement_timestamp() < site.maintenance_end
+                ) AS in_maintenance
             FROM control.connectors AS c
+            JOIN control.chargers AS ch ON ch.tenant_id = c.tenant_id AND ch.id = c.charger_id
+            JOIN control.sites AS site ON site.tenant_id = ch.tenant_id AND site.id = ch.site_id
             LEFT JOIN control.sessions AS s ON s.tenant_id = c.tenant_id
                 AND s.charger_id = c.charger_id AND s.connector_id = c.connector_id
                 AND s.state = 'active'
@@ -178,6 +186,8 @@ class SessionStore:
         )
         if not rows:
             raise SessionNotFoundError("Connector not found")
+        if rows[0].get("in_maintenance"):
+            raise SessionConflictError("Site is currently in a scheduled maintenance window")
         if rows[0]["occupied"]:
             raise SessionConflictError("Connector occupied or awaiting zero-power acknowledgement")
         await lock_billing_periods(self.tx)

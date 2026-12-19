@@ -119,6 +119,7 @@ def tenant_router(
     tokens: TokenVerifier | None,
     telemetry: Callable[[], TelemetryRepository],
     rate_limiter: TenantRateLimiter | None = None,
+    platform_session_rate_minor: int = 5,
 ) -> APIRouter:
     """Attach the same verified membership check to all tenant endpoints."""
     router = APIRouter(prefix="/api/v1/tenants/{tenant_id}", tags=["tenant fleet"])
@@ -282,7 +283,9 @@ def tenant_router(
         tenant_id: UUID, principal: Verified, period: InvoicePeriod
     ) -> Invoice:
         async with scoped(principal, tenant_id, write=True) as tx:
-            return await BillingStore(tx).finalize_invoice(period)
+            return await BillingStore(
+                tx, platform_rate_minor=platform_session_rate_minor
+            ).finalize_invoice(period)
 
     @router.get("/allocations")
     async def allocations(

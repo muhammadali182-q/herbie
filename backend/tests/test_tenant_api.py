@@ -1721,3 +1721,61 @@ def test_billing_lists_are_scoped_and_paginated(
     assert second.json() == {"items": [following.model_dump(mode="json")], "next_cursor": None}
     pg.expect_scoped(replace(anchor, rows=()))
     assert client.get(path, headers=auth_headers, params=params).status_code == 400
+
+
+def test_start_rejects_session_during_active_site_maintenance_window(
+    client: TestClient, pg: _Postgres, auth_headers: dict[str, str]
+) -> None:
+    pg.expect_scoped(
+        *_idempotency("maint", START_HASH),
+        *_lock_charger(CHARGER),
+        _lock_site(SITE),
+        replace(_UNOCCUPIED, rows=({"occupied": False, "in_maintenance": True},)),
+        role="admin",
+    )
+
+    response = client.post(
+        SESSIONS, headers=auth_headers | {"Idempotency-Key": "maint"}, json=SESSION_BODY
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Site is currently in a scheduled maintenance window"}
+
+
+def test_finalize_invoice_uses_configured_platform_session_rate(
+    pg: _Postgres,
+    signed_tokens: SignedTokens,
+    auth_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("herbie.domain.billing.uuid4", Mock(return_value=_INVOICE.id))
+    custom_invoice = _INVOICE.model_copy(
+        update={"rate_minor_per_completed_session": 8, "total_minor": 32}
+    )
+    settings = Settings(
+        environment="test",
+        database_url=SecretStr(DSN),
+        oidc_issuer=signed_tokens.issuer,
+        oidc_audience=signed_tokens.audience,
+        oidc_public_key=signed_tokens.public_key,
+        platform_session_rate_minor=8,
+        _env_file=None,
+    )
+    pg.expect_scoped(
+        _LOCK_USAGE_EXCLUSIVE,
+        _OVERLAP,
+        _CLOSED,
+        _usage_events(NOW, _PERIOD_END),
+        _Statement(
+            ("INSERT INTO control.invoices", "RETURNING *"),
+            (TENANT_ID, _INVOICE.id, NOW, _PERIOD_END, 5, 4, "USD", 8, 32),
+            ({"tenant_id": TENANT_ID, **custom_invoice.model_dump(), "total_minor": Decimal(32)},),
+        ),
+        role="admin",
+    )
+
+    with TestClient(create_app(settings)) as custom_client:
+        response = custom_client.post(_INVOICES, headers=auth_headers, json=_PERIOD)
+
+    assert response.status_code == 200
+    assert response.json() == custom_invoice.model_dump(mode="json")

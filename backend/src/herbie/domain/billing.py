@@ -144,8 +144,11 @@ async def lock_billing_periods(tx: FleetTransaction, *, exclusive: bool = False)
 
 
 class BillingStore:
-    def __init__(self, tx: FleetTransaction) -> None:
+    def __init__(
+        self, tx: FleetTransaction, *, platform_rate_minor: int = _PLATFORM_RATE_MINOR
+    ) -> None:
         self.tx = tx
+        self._platform_rate_minor = platform_rate_minor
 
     async def _checkpoint(self, session_id: UUID) -> _Checkpoint | None:
         # The last advancing decision is the checkpoint; ignored readings never replace it.
@@ -318,8 +321,8 @@ class BillingStore:
                 usage.starts,
                 usage.completed_sessions,
                 _PLATFORM_CURRENCY,
-                _PLATFORM_RATE_MINOR,
-                usage.completed_sessions * _PLATFORM_RATE_MINOR,
+                self._platform_rate_minor,
+                usage.completed_sessions * self._platform_rate_minor,
             ),
         )
         return Invoice.model_validate(rows[0])

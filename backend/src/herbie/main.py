@@ -102,7 +102,15 @@ def create_app(
         if app_settings.tenant_rate_limit_per_minute > 0
         else None
     )
-    application.include_router(tenant_router(fleet, verifier, telemetry, limiter))
+    application.include_router(
+        tenant_router(
+            fleet,
+            verifier,
+            telemetry,
+            limiter,
+            platform_session_rate_minor=app_settings.platform_session_rate_minor,
+        )
+    )
 
     @application.get("/health/live", response_model=HealthResponse, tags=["health"])
     async def liveness() -> HealthResponse:
