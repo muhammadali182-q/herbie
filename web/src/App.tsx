@@ -5,17 +5,23 @@ import {
   createTariff,
   DashboardHttpError,
   extractAlerts,
+  fetchPlatformHealth,
   finalizePlatformInvoice,
   finalizeSessionCharge,
   loadDashboard,
   parseTenantId,
   saveCharger,
   saveSite,
+  startChargingSession,
+  stopChargingSession,
 } from "./dashboard";
-import type { ConnectorAlert, DashboardData } from "./dashboard";
+import type { ConnectorAlert, DashboardData, PlatformHealth } from "./dashboard";
+import { DriverPanel } from "./DriverPanel";
 import { BillingPanels, SessionsPanels } from "./WorkflowPanels";
 
-const navigation = ["Overview", "Sites", "Chargers", "Sessions", "Billing", "Scaling & MapReduce"] as const;
+const navigation = ["Overview", "Sites", "Chargers", "Sessions", "Billing", "Driver", "Scaling & MapReduce"] as const;
+const scalingDashboardUrl: string =
+  (import.meta.env.VITE_SCALING_DASHBOARD_URL as string | undefined) || "http://127.0.0.1:8050";
 const previewSiteCount = 8;
 const numbers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 
@@ -409,6 +415,8 @@ function App() {
   const [view, setView] = useState<View>("Overview");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [platformHealth, setPlatformHealth] = useState<PlatformHealth | null>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
   const tokenInput = useRef<HTMLInputElement>(null);
   const sessionToken = useRef<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
@@ -636,11 +644,51 @@ function App() {
         </form>
 
         {view === "Scaling & MapReduce" ? (
-          <iframe
-            src="http://127.0.0.1:8050"
-            style={{ width: "100%", height: "80vh", border: 0 }}
-            title="Scaling and MapReduce results"
-          />
+          <div className="workflow-stack">
+            <section aria-labelledby="platform-health-heading" className="panel">
+              <div className="panel-heading">
+                <div>
+                  <p className="eyebrow">Platform operations</p>
+                  <h2 id="platform-health-heading" ref={detailHeading} tabIndex={-1}>Platform health</h2>
+                </div>
+                <button
+                  className="outline-button"
+                  disabled={healthLoading}
+                  onClick={() => {
+                    setHealthLoading(true);
+                    void fetchPlatformHealth()
+                      .then(setPlatformHealth)
+                      .catch(() => setPlatformHealth({
+                        live: "unreachable",
+                        ready: "unreachable",
+                        readyOk: false,
+                        version: "-",
+                        protocol: "-",
+                        environment: "-",
+                      }))
+                      .finally(() => setHealthLoading(false));
+                  }}
+                  type="button"
+                >
+                  {healthLoading ? "Checking..." : "Check platform health"}
+                </button>
+              </div>
+              {platformHealth ? (
+                <dl className="workflow-fields">
+                  <div><dt>Liveness</dt><dd>{platformHealth.live}</dd></div>
+                  <div><dt>Readiness</dt><dd>{platformHealth.ready}</dd></div>
+                  <div><dt>API version</dt><dd>{platformHealth.version}</dd></div>
+                  <div><dt>Protocol</dt><dd>{platformHealth.protocol}</dd></div>
+                  <div><dt>Environment</dt><dd>{platformHealth.environment}</dd></div>
+                </dl>
+              ) : <p className="panel-note">Click Check platform health to probe /health/live, /health/ready, and /api/v1/meta.</p>}
+            </section>
+            <iframe
+              src={scalingDashboardUrl}
+              style={{ width: "100%", height: "80vh", border: 0 }}
+              title="Scaling and MapReduce results"
+            />
+          </div>
         ) : view === "Overview" ? (
           <>
             <section className="grid-summary" aria-label="Tenant fleet summary">
@@ -719,6 +767,27 @@ function App() {
               tariffs={data.tariffs}
             />
           </div>
+        ) : view === "Driver" && data ? (
+          <DriverPanel
+            busy={actionBusy}
+            data={data}
+            headingRef={detailHeading}
+            onFinalizeCharge={(sessionId) =>
+              runOperatorAction("Finalize receipt", (targetTenant, token) =>
+                finalizeSessionCharge(targetTenant, token, sessionId),
+              )
+            }
+            onStartSession={(payload) =>
+              runOperatorAction("Start charging", (targetTenant, token) =>
+                startChargingSession(targetTenant, token, payload),
+              )
+            }
+            onStopSession={(sessionId) =>
+              runOperatorAction("Stop charging", (targetTenant, token) =>
+                stopChargingSession(targetTenant, token, sessionId),
+              )
+            }
+          />
         ) : null}
 
         <footer>

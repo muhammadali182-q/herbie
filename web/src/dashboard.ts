@@ -369,6 +369,59 @@ export async function finalizePlatformInvoice(
   });
 }
 
+export async function startChargingSession(
+  tenantId: string,
+  token: string,
+  payload: { charger_id: string; connector_id: number; weight: number; tariff_id: string | null },
+): Promise<void> {
+  const scope = parseTenantId(tenantId);
+  if (!scope) throw new Error("Invalid tenant UUID.");
+  await postJson(`/api/v1/tenants/${scope}/sessions`, token, payload, {
+    "Idempotency-Key": crypto.randomUUID(),
+  });
+}
+
+export async function stopChargingSession(
+  tenantId: string,
+  token: string,
+  sessionId: string,
+): Promise<void> {
+  const scope = parseTenantId(tenantId);
+  if (!scope) throw new Error("Invalid tenant UUID.");
+  await postJson(`/api/v1/tenants/${scope}/sessions/${sessionId}/stop`, token, undefined, {
+    "Idempotency-Key": crypto.randomUUID(),
+  });
+}
+
+export type PlatformHealth = {
+  live: string;
+  ready: string;
+  readyOk: boolean;
+  version: string;
+  protocol: string;
+  environment: string;
+};
+
+export async function fetchPlatformHealth(): Promise<PlatformHealth> {
+  const [liveRes, readyRes, metaRes] = await Promise.all([
+    fetch("/health/live", { cache: "no-store", mode: "same-origin" }),
+    fetch("/health/ready", { cache: "no-store", mode: "same-origin" }),
+    fetch("/api/v1/meta", { cache: "no-store", mode: "same-origin" }),
+  ]);
+  const liveBody: unknown = liveRes.ok ? await liveRes.json() : null;
+  const readyBody: unknown = await readyRes.json().catch(() => null);
+  const metaBody: unknown = metaRes.ok ? await metaRes.json() : null;
+
+  return {
+    live: isRecord(liveBody) && typeof liveBody.status === "string" ? liveBody.status : `HTTP ${liveRes.status}`,
+    ready: isRecord(readyBody) && typeof readyBody.status === "string" ? readyBody.status : `HTTP ${readyRes.status}`,
+    readyOk: readyRes.ok,
+    version: isRecord(metaBody) && typeof metaBody.version === "string" ? metaBody.version : "-",
+    protocol: isRecord(metaBody) && typeof metaBody.protocol === "string" ? metaBody.protocol : "-",
+    environment: isRecord(readyBody) && typeof readyBody.environment === "string" ? readyBody.environment : "-",
+  };
+}
+
 async function readCollection(path: string, token: string, signal: AbortSignal): Promise<unknown[]> {
   const items: unknown[] = [];
   const seenCursors = new Set<string>();

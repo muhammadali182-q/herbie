@@ -401,4 +401,62 @@ describe("tenant operator console", () => {
     const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(postCall?.[0]).toBe(`/api/v1/tenants/${tenantA}/sites`);
   });
+
+  it("supports starting and stopping sessions from the Driver tab", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      if (typeof input !== "string") throw new Error("Expected string URL");
+      const url = new URL(input, "http://localhost");
+      const match = /^\/api\/v1\/tenants\/([^/]+)\/(.+)$/.exec(url.pathname);
+      if (!match) throw new Error(`Unexpected path: ${url.pathname}`);
+      const [, , path] = match;
+      if (init?.method === "POST" && path === "sessions") {
+        return Promise.resolve(Response.json(activeSession, { status: 201 }));
+      }
+      if (init?.method === "POST" && path === `sessions/${activeSession.id}/stop`) {
+        return Promise.resolve(Response.json({ ...activeSession, state: "stopped", stopped_at: "2026-04-20T11:00:00Z" }));
+      }
+      if (path === "sites") return Promise.resolve(page([siteA]));
+      if (path === "chargers") return Promise.resolve(page([chargerA]));
+      if (path === "tariffs") return Promise.resolve(page([tariff]));
+      if (path === "sessions") return Promise.resolve(page([activeSession]));
+      return Promise.resolve(emptyRead({ path }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    submit(tenantA);
+    await screen.findByText(`Loaded snapshot for tenant ${tenantA}.`);
+
+    fireEvent.click(screen.getByRole("button", { name: "Driver" }));
+    expect(screen.getByRole("heading", { name: "Driver" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start charging" }));
+    expect(await screen.findByText("Start charging completed.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop charging" }));
+    expect(await screen.findByText("Stop charging completed.")).toBeInTheDocument();
+
+    const startCall = fetchMock.mock.calls.find(([url, init]) => url === `/api/v1/tenants/${tenantA}/sessions` && init?.method === "POST");
+    const headers = startCall?.[1]?.headers as Record<string, string> | undefined;
+    expect(headers?.["Idempotency-Key"]).toBeTruthy();
+  });
+
+  it("renders the Scaling & MapReduce tab and probes platform health on demand", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      if (input === "/health/live") return Promise.resolve(Response.json({ status: "ok", service: "api", version: "0.1.0", environment: "local" }));
+      if (input === "/health/ready") return Promise.resolve(Response.json({ status: "ready", service: "api", version: "0.1.0", environment: "local" }));
+      if (input === "/api/v1/meta") return Promise.resolve(Response.json({ name: "H.E.R.B.I.E.", version: "0.1.0", protocol: "simplified-mqtt-v1", phase: "foundation" }));
+      throw new Error("Unexpected path");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Scaling & MapReduce" }));
+    expect(screen.getByTitle("Scaling and MapReduce results")).toHaveAttribute("src", "http://127.0.0.1:8050");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check platform health" }));
+    expect(await screen.findByText("simplified-mqtt-v1")).toBeInTheDocument();
+    expect(screen.getByText("ready")).toBeInTheDocument();
+  });
 });
