@@ -83,3 +83,26 @@ def test_kms_key_cannot_be_combined_with_unencrypted_archive() -> None:
             s3_allow_unencrypted_objects=True,
             _env_file=None,
         )
+
+
+def test_rate_limit_and_billing_rate_defaults_and_bounds() -> None:
+    defaults = Settings(_env_file=None)
+    assert defaults.tenant_rate_limit_per_minute == 600
+    assert defaults.tenant_rate_limit_burst == 300
+    assert defaults.platform_session_rate_minor == 5
+
+    custom = Settings(
+        tenant_rate_limit_per_minute=0,
+        tenant_rate_limit_burst=1,
+        platform_session_rate_minor=8,
+        _env_file=None,
+    )
+    assert custom.tenant_rate_limit_per_minute == 0
+    assert custom.platform_session_rate_minor == 8
+
+    with pytest.raises(ValidationError):
+        Settings(tenant_rate_limit_per_minute=-1, _env_file=None)
+    with pytest.raises(ValidationError):
+        Settings(tenant_rate_limit_burst=0, _env_file=None)
+    with pytest.raises(ValidationError):
+        Settings(platform_session_rate_minor=-5, _env_file=None)
