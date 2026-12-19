@@ -101,21 +101,20 @@ function LoadPanel({ sites }: { sites: SiteLoad[] | null }) {
   const chartSites = sites?.slice(0, previewSiteCount).flatMap(({ site, powerW }, index) =>
     powerW === null ? [] : [{ site, powerW, index }],
   ) ?? [];
-  const peakMagnitude = Math.max(1, ...chartSites.map(({ powerW }) => Math.abs(powerW)));
 
   return (
     <article className="panel load-panel">
       <div className="panel-heading">
         <div>
-          <p className="eyebrow">Reported site demand</p>
-          <h2>Load envelope</h2>
+          <p className="eyebrow">Live site demand vs configured limit</p>
+          <h2>Site power usage</h2>
         </div>
         {sites?.length ? (
           <div className="load-total">
             {chartSites.length > 0 ? (
               <strong>{formatPower(sites.reduce((sum, site) => sum + (site.powerW ?? 0), 0))}</strong>
             ) : null}
-            <span>{formatPower(sites.reduce((sum, { site }) => sum + site.power_limit_w, 0))} configured</span>
+            <span>of {formatPower(sites.reduce((sum, { site }) => sum + site.power_limit_w, 0))} total cap</span>
           </div>
         ) : null}
       </div>
@@ -129,19 +128,23 @@ function LoadPanel({ sites }: { sites: SiteLoad[] | null }) {
             role="img"
             style={{ gridTemplateColumns: `repeat(${chartSites.length}, minmax(0, 1fr))` }}
           >
-            {chartSites.map(({ site, powerW, index }) => (
-              <div className="bar-slot" key={site.id} title={`${site.name}: ${formatPower(powerW)}`}>
-                <div className="bar-well">
-                  <span style={{ height: `${Math.abs(powerW) / peakMagnitude * 100}%` }} />
+            {chartSites.map(({ site, powerW }) => {
+              const pct = site.power_limit_w > 0 ? Math.min(100, Math.round((Math.abs(powerW) / site.power_limit_w) * 100)) : 0;
+              return (
+                <div className="bar-slot" key={site.id} title={`${site.name}: ${formatPower(powerW)} of ${formatPower(site.power_limit_w)}`}>
+                  <div className="bar-well">
+                    <span style={{ height: `${pct}%` }} />
+                  </div>
+                  <strong>{formatPower(powerW)}</strong>
+                  <small>{site.name}</small>
                 </div>
-                <small>{index + 1}</small>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <p className="sr-only" id="load-chart-values">
             {chartSites.map(({ site, powerW }) => `${site.name}: ${formatPower(powerW)}.`).join(" ")}
           </p>
-          <p className="chart-scale">Site numbers match the list below. Bar height shows power magnitude.</p>
+          <p className="chart-scale">Bar height shows reported load as a share of each site&apos;s configured power cap.</p>
           <p className="data-note">Sums include only the latest available connector samples, which may be from different times.</p>
         </>
       ) : (
@@ -898,7 +901,7 @@ function App() {
             </section>
           )
         ) : view === "Overview" ? (
-          <>
+          <div className="workflow-stack">
             <section className="grid-summary" aria-label="Tenant fleet summary">
               {metrics.map(({ label, value, detail }) => (
                 <article className="metric-card" key={label}>
@@ -914,7 +917,7 @@ function App() {
               <TariffsPanel preview tariffs={data?.tariffs ?? null} />
             </div>
             <SitesPanel sites={sites} onOpen={() => setView("Sites")} />
-          </>
+          </div>
         ) : view === "Sites" ? (
           <SitesPanel
             busy={actionBusy}
