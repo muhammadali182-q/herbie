@@ -1,4 +1,5 @@
-import type { Ref } from "react";
+import { useState } from "react";
+import type { FormEvent, Ref } from "react";
 
 import type { DashboardData } from "./dashboard";
 
@@ -6,6 +7,11 @@ const integers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const timestamps = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium", timeZone: "UTC" });
 
 type PanelProps = { data: DashboardData; headingRef: Ref<HTMLHeadingElement> };
+type BillingPanelProps = PanelProps & {
+  busy?: boolean;
+  onFinalizeCharge?: (sessionId: string) => Promise<void>;
+  onFinalizeInvoice?: (periodStart: string, periodEnd: string) => Promise<void>;
+};
 
 function Timestamp({ value }: { value: string }) {
   return <time dateTime={value}>{timestamps.format(Date.parse(value))} UTC</time>;
@@ -98,8 +104,20 @@ export function SessionsPanels({ data, headingRef }: PanelProps) {
   );
 }
 
-export function BillingPanels({ data, headingRef }: PanelProps) {
-  const { usage, charges, invoices } = data;
+export function BillingPanels({ data, headingRef, busy = false, onFinalizeCharge, onFinalizeInvoice }: BillingPanelProps) {
+  const { usage, charges, invoices, sessions } = data;
+  const chargedIds = new Set(charges.map((charge) => charge.session_id));
+  const unbilledStopped = sessions.filter(
+    (session) => session.state === "stopped" && session.tariff_id !== null && !chargedIds.has(session.id),
+  );
+  const [periodStart, setPeriodStart] = useState("");
+  const [periodEnd, setPeriodEnd] = useState("");
+
+  function handleInvoiceSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!onFinalizeInvoice || !periodStart || !periodEnd) return;
+    void onFinalizeInvoice(new Date(periodStart).toISOString(), new Date(periodEnd).toISOString());
+  }
 
   return (
     <>
@@ -130,6 +148,26 @@ export function BillingPanels({ data, headingRef }: PanelProps) {
             <h2 id="charges-heading">Finalized session charges</h2>
           </div>
         </div>
+        {onFinalizeCharge && unbilledStopped.length > 0 ? (
+          <div className="action-bar">
+            <p className="eyebrow">Ready to finalize</p>
+            <ul className="workflow-list" role="list">
+              {unbilledStopped.map((session) => (
+                <li className="action-row" key={session.id}>
+                  <span>Session {session.id}</span>
+                  <button
+                    className="outline-button"
+                    disabled={busy}
+                    onClick={() => void onFinalizeCharge(session.id)}
+                    type="button"
+                  >
+                    Finalize charge
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {charges.length ? (
           <ul className="workflow-list" role="list">
             {charges.map((charge) => (
@@ -157,6 +195,33 @@ export function BillingPanels({ data, headingRef }: PanelProps) {
             <h2 id="invoices-heading">Platform invoices</h2>
           </div>
         </div>
+        {onFinalizeInvoice ? (
+          <form className="action-form" onSubmit={handleInvoiceSubmit}>
+            <div className="action-grid">
+              <label>
+                Period start (UTC)
+                <input
+                  onChange={(event) => setPeriodStart(event.currentTarget.value)}
+                  required
+                  type="datetime-local"
+                  value={periodStart}
+                />
+              </label>
+              <label>
+                Period end (UTC)
+                <input
+                  onChange={(event) => setPeriodEnd(event.currentTarget.value)}
+                  required
+                  type="datetime-local"
+                  value={periodEnd}
+                />
+              </label>
+              <div className="action-submit">
+                <button className="outline-button" disabled={busy} type="submit">Generate invoice</button>
+              </div>
+            </div>
+          </form>
+        ) : null}
         {invoices.length ? (
           <ul className="workflow-list" role="list">
             {invoices.map((invoice) => (

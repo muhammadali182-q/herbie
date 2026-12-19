@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, Ref } from "react";
 
-import { DashboardHttpError, loadDashboard, parseTenantId } from "./dashboard";
-import type { DashboardData } from "./dashboard";
+import {
+  createTariff,
+  DashboardHttpError,
+  extractAlerts,
+  finalizePlatformInvoice,
+  finalizeSessionCharge,
+  loadDashboard,
+  parseTenantId,
+  saveCharger,
+  saveSite,
+} from "./dashboard";
+import type { ConnectorAlert, DashboardData } from "./dashboard";
 import { BillingPanels, SessionsPanels } from "./WorkflowPanels";
 
 const navigation = ["Overview", "Sites", "Chargers", "Sessions", "Billing", "Scaling & MapReduce"] as const;
@@ -104,12 +114,53 @@ function LoadPanel({ sites }: { sites: SiteLoad[] | null }) {
   );
 }
 
-function SitesPanel({ sites, onOpen, headingRef }: {
+function AlertsStrip({ alerts }: { alerts: ConnectorAlert[] }) {
+  if (!alerts.length) return null;
+  return (
+    <section aria-label="Active fleet alerts" className="panel alert-strip">
+      <div className="panel-heading">
+        <div>
+          <p className="eyebrow">Fault and offline monitoring</p>
+          <h2>Active alerts ({alerts.length})</h2>
+        </div>
+      </div>
+      <ul className="alert-list" role="list">
+        {alerts.map((alert) => (
+          <li key={`${alert.kind}:${alert.chargerId}:${alert.connectorId}`}>
+            <span className={`alert-pill alert-${alert.kind}`}>{alert.kind}</span>
+            <strong>{alert.chargerName} / Connector {alert.connectorId}</strong>
+            <span>{alert.siteName} — {alert.detail}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function SitesPanel({ sites, onOpen, headingRef, busy = false, onSaveSite }: {
   sites: SiteLoad[] | null;
   onOpen?: () => void;
   headingRef?: Ref<HTMLHeadingElement>;
+  busy?: boolean;
+  onSaveSite?: (payload: { name: string; power_limit_w: number; offline_alert_after_s: number | null }) => Promise<void>;
 }) {
   const shown = onOpen ? sites?.slice(0, previewSiteCount) : sites;
+  const [name, setName] = useState("");
+  const [powerLimitW, setPowerLimitW] = useState("20000");
+  const [offlineAfterS, setOfflineAfterS] = useState("60");
+
+  function handleAddSite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!onSaveSite || !name.trim()) return;
+    const limit = Number.parseInt(powerLimitW, 10);
+    if (!Number.isFinite(limit) || limit < 1) return;
+    const offline = offlineAfterS.trim() ? Number.parseInt(offlineAfterS, 10) : null;
+    void onSaveSite({
+      name: name.trim(),
+      power_limit_w: limit,
+      offline_alert_after_s: offline && offline > 0 ? offline : null,
+    }).then(() => setName(""));
+  }
 
   return (
     <section className="panel sites-panel">
@@ -120,6 +171,28 @@ function SitesPanel({ sites, onOpen, headingRef }: {
         </div>
         {onOpen ? <button className="text-button" disabled={!sites?.length} onClick={onOpen} type="button">Open all sites</button> : null}
       </div>
+
+      {!onOpen && onSaveSite ? (
+        <form className="action-form" onSubmit={handleAddSite}>
+          <div className="action-grid">
+            <label>
+              Site name
+              <input onChange={(event) => setName(event.currentTarget.value)} placeholder="East Hub" required value={name} />
+            </label>
+            <label>
+              Power limit (W)
+              <input min={1} onChange={(event) => setPowerLimitW(event.currentTarget.value)} required type="number" value={powerLimitW} />
+            </label>
+            <label>
+              Offline alert (s)
+              <input min={1} onChange={(event) => setOfflineAfterS(event.currentTarget.value)} type="number" value={offlineAfterS} />
+            </label>
+            <div className="action-submit">
+              <button className="outline-button" disabled={busy} type="submit">Add site</button>
+            </div>
+          </div>
+        </form>
+      ) : null}
 
       {shown?.length ? (
         <div className="site-list">
@@ -158,8 +231,30 @@ function SitesPanel({ sites, onOpen, headingRef }: {
   );
 }
 
-function ChargersPanel({ data, headingRef }: { data: DashboardData; headingRef: Ref<HTMLHeadingElement> }) {
+function ChargersPanel({ data, headingRef, busy = false, onSaveCharger }: {
+  data: DashboardData;
+  headingRef: Ref<HTMLHeadingElement>;
+  busy?: boolean;
+  onSaveCharger?: (payload: { site_id: string; name: string; power_limit_w: number; connector_limit_w: number }) => Promise<void>;
+}) {
   const siteNames = new Map(data.sites.map(({ id, name }) => [id, name]));
+  const [siteId, setSiteId] = useState(data.sites[0]?.id ?? "");
+  const [name, setName] = useState("");
+  const [powerLimitW, setPowerLimitW] = useState("7200");
+  const effectiveSiteId = data.sites.some((site) => site.id === siteId) ? siteId : (data.sites[0]?.id ?? "");
+
+  function handleAddCharger(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!onSaveCharger || !effectiveSiteId || !name.trim()) return;
+    const limit = Number.parseInt(powerLimitW, 10);
+    if (!Number.isFinite(limit) || limit < 1) return;
+    void onSaveCharger({
+      site_id: effectiveSiteId,
+      name: name.trim(),
+      power_limit_w: limit,
+      connector_limit_w: limit,
+    }).then(() => setName(""));
+  }
 
   return (
     <section className="panel sites-panel">
@@ -169,6 +264,31 @@ function ChargersPanel({ data, headingRef }: { data: DashboardData; headingRef: 
           <h2 ref={headingRef} tabIndex={-1}>Chargers</h2>
         </div>
       </div>
+      {onSaveCharger && data.sites.length > 0 ? (
+        <form className="action-form" onSubmit={handleAddCharger}>
+          <div className="action-grid">
+            <label>
+              Site
+              <select onChange={(event) => setSiteId(event.currentTarget.value)} value={effectiveSiteId}>
+                {data.sites.map((site) => (
+                  <option key={site.id} value={site.id}>{site.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Charger name
+              <input onChange={(event) => setName(event.currentTarget.value)} placeholder="Bay 4" required value={name} />
+            </label>
+            <label>
+              Power limit (W)
+              <input min={1} onChange={(event) => setPowerLimitW(event.currentTarget.value)} required type="number" value={powerLimitW} />
+            </label>
+            <div className="action-submit">
+              <button className="outline-button" disabled={busy} type="submit">Register charger</button>
+            </div>
+          </div>
+        </form>
+      ) : null}
       {data.chargers.length ? (
         <div className="site-list">
           {data.chargers.map((charger) => (
@@ -205,11 +325,31 @@ function ChargersPanel({ data, headingRef }: { data: DashboardData; headingRef: 
   );
 }
 
-function TariffsPanel({ tariffs, preview = false }: {
+function TariffsPanel({ tariffs, preview = false, busy = false, onCreateTariff }: {
   tariffs: DashboardData["tariffs"] | null;
   preview?: boolean;
+  busy?: boolean;
+  onCreateTariff?: (payload: { name: string; currency: string; energy_minor_per_kwh: number; session_fee_minor: number }) => Promise<void>;
 }) {
   const shown = preview ? tariffs?.slice(0, 4) : tariffs;
+  const [name, setName] = useState("");
+  const [currency, setCurrency] = useState("USD");
+  const [energyMinor, setEnergyMinor] = useState("37");
+  const [sessionFeeMinor, setSessionFeeMinor] = useState("50");
+
+  function handleAddTariff(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!onCreateTariff || !name.trim()) return;
+    const energy = Number.parseInt(energyMinor, 10);
+    const fee = Number.parseInt(sessionFeeMinor, 10);
+    if (!Number.isFinite(energy) || energy < 0 || !Number.isFinite(fee) || fee < 0) return;
+    void onCreateTariff({
+      name: name.trim(),
+      currency: currency.trim().toUpperCase(),
+      energy_minor_per_kwh: energy,
+      session_fee_minor: fee,
+    }).then(() => setName(""));
+  }
 
   return (
     <article className="panel">
@@ -219,6 +359,31 @@ function TariffsPanel({ tariffs, preview = false }: {
           <h2>Tariffs</h2>
         </div>
       </div>
+      {!preview && onCreateTariff ? (
+        <form className="action-form" onSubmit={handleAddTariff}>
+          <div className="action-grid">
+            <label>
+              Tariff name
+              <input onChange={(event) => setName(event.currentTarget.value)} placeholder="Evening Peak" required value={name} />
+            </label>
+            <label>
+              Currency
+              <input maxLength={3} onChange={(event) => setCurrency(event.currentTarget.value)} pattern="[A-Za-z]{3}" required value={currency} />
+            </label>
+            <label>
+              Energy (minor/kWh)
+              <input min={0} onChange={(event) => setEnergyMinor(event.currentTarget.value)} required type="number" value={energyMinor} />
+            </label>
+            <label>
+              Session fee (minor)
+              <input min={0} onChange={(event) => setSessionFeeMinor(event.currentTarget.value)} required type="number" value={sessionFeeMinor} />
+            </label>
+            <div className="action-submit">
+              <button className="outline-button" disabled={busy} type="submit">Add tariff</button>
+            </div>
+          </div>
+        </form>
+      ) : null}
       {shown?.length ? (
         <div className="tariff-list">
           {shown.map((tariff) => (
@@ -242,13 +407,17 @@ function App() {
   const [tenantInput, setTenantInput] = useState("");
   const [state, setState] = useState<SnapshotState>({ status: "idle" });
   const [view, setView] = useState<View>("Overview");
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionMessage, setActionMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const tokenInput = useRef<HTMLInputElement>(null);
+  const sessionToken = useRef<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => () => {
     activeRequest.current?.abort();
     activeRequest.current = null;
+    sessionToken.current = null;
   }, []);
   useEffect(() => {
     if (view !== "Overview") detailHeading.current?.focus();
@@ -257,6 +426,7 @@ function App() {
   const tenantId = parseTenantId(tenantInput);
   const data = state.status === "ready" && state.data.tenantId === tenantId ? state.data : null;
   const sites = data ? summarizeSites(data) : null;
+  const alerts = data ? extractAlerts(data) : [];
   const metrics = [
     { label: "Registered sites", value: data?.sites.length, detail: "Tenant site inventory" },
     { label: "Registered chargers", value: data?.chargers.length, detail: "Tenant charger inventory" },
@@ -271,8 +441,64 @@ function App() {
   function clearSnapshot() {
     activeRequest.current?.abort();
     activeRequest.current = null;
+    sessionToken.current = null;
+    setActionMessage(null);
     setState({ status: "idle" });
     setView("Overview");
+  }
+
+  function fetchSnapshot(targetTenant: string, token: string, preserveView = false) {
+    activeRequest.current?.abort();
+    const request = new AbortController();
+    activeRequest.current = request;
+    if (!preserveView) setState({ status: "loading" });
+
+    void loadDashboard(targetTenant, token, request.signal).then((snapshot) => {
+      if (activeRequest.current !== request) return;
+      activeRequest.current = null;
+      sessionToken.current = token;
+      setState({ status: "ready", data: snapshot });
+    }, (error: unknown) => {
+      if (activeRequest.current !== request) return;
+      activeRequest.current = null;
+      request.abort();
+      sessionToken.current = null;
+
+      let message = "Could not load a tenant snapshot. Check the API connection and try again.";
+      if (error instanceof DashboardHttpError) {
+        if (error.status === 401) message = "Authentication failed (401). Paste a valid, unexpired bearer token and try again.";
+        else if (error.status === 403) message = "Access denied (403). The token is not authorized for this tenant.";
+        else if (error.status === 429) message = "Rate limit exceeded (429). Wait a moment before refreshing.";
+        else message = `Could not load a tenant snapshot (HTTP ${error.status}).`;
+      }
+      setState({ status: "error", message });
+    });
+  }
+
+  async function runOperatorAction(label: string, action: (targetTenant: string, token: string) => Promise<void>) {
+    const token = sessionToken.current;
+    if (!tenantId || !token) {
+      setActionMessage({ kind: "err", text: "Load a tenant snapshot before running operator actions." });
+      return;
+    }
+    setActionBusy(true);
+    setActionMessage(null);
+    try {
+      await action(tenantId, token);
+      setActionMessage({ kind: "ok", text: `${label} completed.` });
+      fetchSnapshot(tenantId, token, true);
+    } catch (error: unknown) {
+      let text = `${label} failed.`;
+      if (error instanceof DashboardHttpError) {
+        if (error.status === 403) text = `${label} denied (403). Tenant administrator role required.`;
+        else if (error.status === 429) text = `${label} throttled (429). Please wait and try again.`;
+        else if (error.detail) text = `${label} failed (${error.status}): ${error.detail}`;
+        else text = `${label} failed (HTTP ${error.status}).`;
+      }
+      setActionMessage({ kind: "err", text });
+    } finally {
+      setActionBusy(false);
+    }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -291,27 +517,7 @@ function App() {
       return;
     }
     input.value = "";
-
-    const request = new AbortController();
-    activeRequest.current = request;
-    setState({ status: "loading" });
-    void loadDashboard(tenantId, token, request.signal).then((snapshot) => {
-      if (activeRequest.current !== request) return;
-      activeRequest.current = null;
-      setState({ status: "ready", data: snapshot });
-    }, (error: unknown) => {
-      if (activeRequest.current !== request) return;
-      activeRequest.current = null;
-      request.abort();
-
-      let message = "Could not load a tenant snapshot. Check the API connection and try again.";
-      if (error instanceof DashboardHttpError) {
-        if (error.status === 401) message = "Authentication failed (401). Paste a valid, unexpired bearer token and try again.";
-        else if (error.status === 403) message = "Access denied (403). The token is not authorized for this tenant.";
-        else message = `Could not load a tenant snapshot (HTTP ${error.status}).`;
-      }
-      setState({ status: "error", message });
-    });
+    fetchSnapshot(tenantId, token);
   }
 
   return (
@@ -401,6 +607,18 @@ function App() {
             </label>
             <div className="access-actions">
               <button className="outline-button" type="submit">Load snapshot</button>
+              {data ? (
+                <button
+                  className="outline-button"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    if (tenantId && sessionToken.current) fetchSnapshot(tenantId, sessionToken.current, true);
+                  }}
+                  type="button"
+                >
+                  Refresh snapshot
+                </button>
+              ) : null}
               <button className="text-button" onClick={() => {
                 clearSnapshot();
                 setTenantInput("");
@@ -412,6 +630,9 @@ function App() {
             {state.status === "loading" ? "Loading tenant snapshot..." : data ? `Loaded snapshot for tenant ${data.tenantId}.` : "No snapshot loaded."}
           </p>
           {state.status === "error" ? <p className="access-error" role="alert">{state.message}</p> : null}
+          {actionMessage ? (
+            <p className={actionMessage.kind === "err" ? "access-error" : "inline-feedback"}>{actionMessage.text}</p>
+          ) : null}
         </form>
 
         {view === "Scaling & MapReduce" ? (
@@ -431,6 +652,7 @@ function App() {
                 </article>
               ))}
             </section>
+            <AlertsStrip alerts={alerts} />
             <div className="operations-grid">
               <LoadPanel sites={sites} />
               <TariffsPanel preview tariffs={data?.tariffs ?? null} />
@@ -438,21 +660,70 @@ function App() {
             <SitesPanel sites={sites} onOpen={() => setView("Sites")} />
           </>
         ) : view === "Sites" ? (
-          <SitesPanel headingRef={detailHeading} sites={sites} />
+          <SitesPanel
+            busy={actionBusy}
+            headingRef={detailHeading}
+            onSaveSite={(payload) =>
+              runOperatorAction("Save site", (targetTenant, token) =>
+                saveSite(targetTenant, token, { id: crypto.randomUUID(), ...payload }),
+              )
+            }
+            sites={sites}
+          />
         ) : view === "Chargers" && data ? (
-          <ChargersPanel data={data} headingRef={detailHeading} />
+          <div className="workflow-stack">
+            <AlertsStrip alerts={alerts} />
+            <ChargersPanel
+              busy={actionBusy}
+              data={data}
+              headingRef={detailHeading}
+              onSaveCharger={(payload) =>
+                runOperatorAction("Register charger", (targetTenant, token) =>
+                  saveCharger(targetTenant, token, {
+                    id: crypto.randomUUID(),
+                    site_id: payload.site_id,
+                    name: payload.name,
+                    power_limit_w: payload.power_limit_w,
+                    connectors: [{ id: 1, power_limit_w: payload.connector_limit_w }],
+                  }),
+                )
+              }
+            />
+          </div>
         ) : view === "Sessions" && data ? (
           <SessionsPanels data={data} headingRef={detailHeading} />
         ) : view === "Billing" && data ? (
           <div className="workflow-stack">
-            <BillingPanels data={data} headingRef={detailHeading} />
-            <TariffsPanel tariffs={data.tariffs} />
+            <BillingPanels
+              busy={actionBusy}
+              data={data}
+              headingRef={detailHeading}
+              onFinalizeCharge={(sessionId) =>
+                runOperatorAction("Finalize charge", (targetTenant, token) =>
+                  finalizeSessionCharge(targetTenant, token, sessionId),
+                )
+              }
+              onFinalizeInvoice={(periodStart, periodEnd) =>
+                runOperatorAction("Generate invoice", (targetTenant, token) =>
+                  finalizePlatformInvoice(targetTenant, token, periodStart, periodEnd),
+                )
+              }
+            />
+            <TariffsPanel
+              busy={actionBusy}
+              onCreateTariff={(payload) =>
+                runOperatorAction("Add tariff", (targetTenant, token) =>
+                  createTariff(targetTenant, token, { id: crypto.randomUUID(), ...payload }),
+                )
+              }
+              tariffs={data.tariffs}
+            />
           </div>
         ) : null}
 
         <footer>
           <span>H.E.R.B.I.E. / SE 315 Cloud Computing</span>
-          <span>Read-only tenant snapshot. Load another snapshot to refresh.</span>
+          <span>Bearer token kept in memory only; cleared on workspace reset.</span>
         </footer>
       </main>
     </div>

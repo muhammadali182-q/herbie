@@ -343,4 +343,62 @@ describe("tenant operator console", () => {
     expect(screen.getByRole("button", { name: "Billing" })).toBeDisabled();
     expect(screen.queryByText("No session events have been recorded for this period.")).not.toBeInTheDocument();
   });
+
+  it("refreshes using the in-memory token and surfaces faulted connector alerts", async () => {
+    const faultReading = {
+      tenant_id: tenantA,
+      charger_id: chargerA.id,
+      connector_id: 1,
+      occurred_at: "2026-04-20T10:00:00Z",
+      payload: { status: "faulted", power_w: 0, cumulative_energy_wh: 120 },
+    };
+    const fetchMock = mockApi(({ path }) => {
+      if (path === "sites") return page([siteA]);
+      if (path === "chargers") return page([chargerA]);
+      if (path === "chargers/latest") return page([faultReading]);
+      return emptyRead({ path });
+    });
+    render(<App />);
+    submit(tenantA);
+    expect(await screen.findByText("Active alerts (2)")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(9);
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh snapshot" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(18);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear workspace" }));
+    expect(screen.queryByRole("button", { name: "Refresh snapshot" })).not.toBeInTheDocument();
+  });
+
+  it("submits new site creation through the tenant-scoped API", async () => {
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      if (typeof input !== "string") throw new Error("Expected string URL");
+      const url = new URL(input, "http://localhost");
+      const match = /^\/api\/v1\/tenants\/([^/]+)\/(.+)$/.exec(url.pathname);
+      if (!match) throw new Error(`Unexpected path: ${url.pathname}`);
+      const [, , path] = match;
+      if (init?.method === "POST" && path === "sites") {
+        return Promise.resolve(Response.json({ id: siteB.id, name: "East Hub", power_limit_w: 25000 }));
+      }
+      if (path === "sites") return Promise.resolve(page([siteA]));
+      return Promise.resolve(emptyRead({ path }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    submit(tenantA);
+    await screen.findByText(`Loaded snapshot for tenant ${tenantA}.`);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sites" }));
+    fireEvent.change(screen.getByLabelText("Site name"), { target: { value: "East Hub" } });
+    fireEvent.change(screen.getByLabelText("Power limit (W)"), { target: { value: "25000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add site" }));
+
+    expect(await screen.findByText("Save site completed.")).toBeInTheDocument();
+    const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(postCall?.[0]).toBe(`/api/v1/tenants/${tenantA}/sites`);
+  });
 });

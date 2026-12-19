@@ -102,9 +102,26 @@ export type DashboardData = {
   invoices: Invoice[];
 };
 
+export type ConnectorAlert = {
+  kind: "faulted" | "offline";
+  siteName: string;
+  chargerId: string;
+  chargerName: string;
+  connectorId: number;
+  detail: string;
+};
+
+export type ActionHandlers = {
+  onSaveSite: (payload: { name: string; power_limit_w: number; offline_alert_after_s: number | null }) => Promise<void>;
+  onSaveCharger: (payload: { site_id: string; name: string; power_limit_w: number; connector_limit_w: number }) => Promise<void>;
+  onCreateTariff: (payload: { name: string; currency: string; energy_minor_per_kwh: number; session_fee_minor: number }) => Promise<void>;
+  onFinalizeCharge: (sessionId: string) => Promise<void>;
+  onFinalizeInvoice: (periodStart: string, periodEnd: string) => Promise<void>;
+};
+
 export class DashboardHttpError extends Error {
-  constructor(readonly status: number) {
-    super(`Dashboard request failed (HTTP ${status}).`);
+  constructor(readonly status: number, readonly detail?: string) {
+    super(detail ? `Dashboard request failed (HTTP ${status}): ${detail}` : `Dashboard request failed (HTTP ${status}).`);
   }
 }
 
@@ -206,10 +223,150 @@ async function readJson(path: string, token: string, signal: AbortSignal): Promi
     redirect: "error",
     signal,
   });
-  if (!response.ok) throw new DashboardHttpError(response.status);
+  if (!response.ok) {
+    let detail: string | undefined;
+    try {
+      const errBody: unknown = await response.json();
+      if (isRecord(errBody) && typeof errBody.detail === "string") detail = errBody.detail;
+    } catch {
+      // Ignore non-JSON error bodies.
+    }
+    throw new DashboardHttpError(response.status, detail);
+  }
 
   const body: unknown = await response.json();
   return body;
+}
+
+async function postJson(
+  path: string,
+  token: string,
+  body?: unknown,
+  extraHeaders?: Record<string, string>,
+): Promise<unknown> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    Authorization: `Bearer ${token}`,
+    ...extraHeaders,
+  };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(path, {
+    method: "POST",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store",
+    credentials: "omit",
+    mode: "same-origin",
+    redirect: "error",
+  });
+  if (!response.ok) {
+    let detail: string | undefined;
+    try {
+      const errBody: unknown = await response.json();
+      if (isRecord(errBody) && typeof errBody.detail === "string") detail = errBody.detail;
+    } catch {
+      // Ignore non-JSON error bodies.
+    }
+    throw new DashboardHttpError(response.status, detail);
+  }
+  const result: unknown = await response.json();
+  return result;
+}
+
+export function extractAlerts(data: DashboardData, nowMs = Date.now()): ConnectorAlert[] {
+  const sitesById = new Map(data.sites.map((site) => [site.id, site]));
+  const alerts: ConnectorAlert[] = [];
+
+  for (const charger of data.chargers) {
+    const site = sitesById.get(charger.site_id);
+    const siteName = site?.name ?? "Unknown site";
+    const chargerReadings = data.latest.get(charger.id);
+
+    for (const connector of charger.connectors) {
+      const reading = chargerReadings?.get(connector.id);
+      if (!reading) continue;
+      if (reading.payload.status === "faulted") {
+        alerts.push({
+          kind: "faulted",
+          siteName,
+          chargerId: charger.id,
+          chargerName: charger.name,
+          connectorId: connector.id,
+          detail: `Fault reported at ${reading.occurred_at}`,
+        });
+      }
+      if (site?.offline_alert_after_s !== null && site?.offline_alert_after_s !== undefined) {
+        const ageSeconds = Math.floor((nowMs - Date.parse(reading.occurred_at)) / 1000);
+        if (ageSeconds > site.offline_alert_after_s) {
+          alerts.push({
+            kind: "offline",
+            siteName,
+            chargerId: charger.id,
+            chargerName: charger.name,
+            connectorId: connector.id,
+            detail: `No reading for ${ageSeconds} s (threshold ${site.offline_alert_after_s} s)`,
+          });
+        }
+      }
+    }
+  }
+  return alerts;
+}
+
+export async function saveSite(
+  tenantId: string,
+  token: string,
+  payload: { id: string; name: string; power_limit_w: number; offline_alert_after_s: number | null },
+): Promise<void> {
+  const scope = parseTenantId(tenantId);
+  if (!scope) throw new Error("Invalid tenant UUID.");
+  await postJson(`/api/v1/tenants/${scope}/sites`, token, payload);
+}
+
+export async function saveCharger(
+  tenantId: string,
+  token: string,
+  payload: {
+    id: string;
+    site_id: string;
+    name: string;
+    power_limit_w: number;
+    connectors: { id: number; power_limit_w: number }[];
+  },
+): Promise<void> {
+  const scope = parseTenantId(tenantId);
+  if (!scope) throw new Error("Invalid tenant UUID.");
+  await postJson(`/api/v1/tenants/${scope}/chargers`, token, payload);
+}
+
+export async function createTariff(
+  tenantId: string,
+  token: string,
+  payload: { id: string; name: string; currency: string; energy_minor_per_kwh: number; session_fee_minor: number },
+): Promise<void> {
+  const scope = parseTenantId(tenantId);
+  if (!scope) throw new Error("Invalid tenant UUID.");
+  await postJson(`/api/v1/tenants/${scope}/tariffs`, token, payload);
+}
+
+export async function finalizeSessionCharge(tenantId: string, token: string, sessionId: string): Promise<void> {
+  const scope = parseTenantId(tenantId);
+  if (!scope) throw new Error("Invalid tenant UUID.");
+  await postJson(`/api/v1/tenants/${scope}/billing/charges/${sessionId}`, token);
+}
+
+export async function finalizePlatformInvoice(
+  tenantId: string,
+  token: string,
+  periodStart: string,
+  periodEnd: string,
+): Promise<void> {
+  const scope = parseTenantId(tenantId);
+  if (!scope) throw new Error("Invalid tenant UUID.");
+  await postJson(`/api/v1/tenants/${scope}/billing/invoices`, token, {
+    period_start: periodStart,
+    period_end: periodEnd,
+  });
 }
 
 async function readCollection(path: string, token: string, signal: AbortSignal): Promise<unknown[]> {
