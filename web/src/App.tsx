@@ -23,6 +23,7 @@ import { BillingPanels, SessionsPanels } from "./WorkflowPanels";
 
 type Portal = "operator" | "driver" | "ops";
 const operatorNav = ["Overview", "Sites", "Chargers", "Sessions", "Billing"] as const;
+const driverNav = ["Charge", "Receipts"] as const;
 const opsNav = ["Health & Metrics", "Scaling & MapReduce"] as const;
 const portalMeta: Record<Portal, { label: string; subtitle: string; eyebrow: string; title: string }> = {
   operator: {
@@ -57,6 +58,7 @@ const previewSiteCount = 8;
 const numbers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 
 type OperatorView = (typeof operatorNav)[number];
+type DriverView = (typeof driverNav)[number];
 type OpsView = (typeof opsNav)[number];
 type SnapshotState =
   | { status: "idle" | "loading" }
@@ -110,8 +112,9 @@ function NavIcon({ name }: { name: string }) {
     case "Sessions":
       return <svg {...props}><path d="M3 12h4l3-7 4 14 3-7h4" /></svg>;
     case "Billing":
+    case "Receipts":
       return <svg {...props}><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>;
-    case "Charging kiosk":
+    case "Charge":
       return <svg {...props}><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" /></svg>;
     case "Health & Metrics":
       return <svg {...props}><circle cx="12" cy="12" r="9" /><path d="M8 12h2l1.5-3 2 6 1.5-3H16" /></svg>;
@@ -480,6 +483,7 @@ function App() {
   const [tenantInput, setTenantInput] = useState("");
   const [state, setState] = useState<SnapshotState>({ status: "idle" });
   const [view, setView] = useState<OperatorView>("Overview");
+  const [driverView, setDriverView] = useState<DriverView>("Charge");
   const [opsView, setOpsView] = useState<OpsView>("Health & Metrics");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -653,7 +657,7 @@ function App() {
   const pageTitle = portal === "operator"
     ? operatorTitles[view]
     : portal === "driver"
-      ? "Charge your vehicle"
+      ? (driverView === "Charge" ? "Charge your vehicle" : "Driver billing & receipts")
       : opsView;
 
   return (
@@ -691,12 +695,20 @@ function App() {
               <NavIcon name={item} />
               <span className="nav-label">{item}</span>
             </button>
-          )) : portal === "driver" ? (
-            <button aria-current="page" className="nav-item active" title="Charging kiosk" type="button">
-              <NavIcon name="Charging kiosk" />
-              <span className="nav-label">Charging kiosk</span>
+          )) : portal === "driver" ? driverNav.map((item) => (
+            <button
+              aria-current={item === driverView ? "page" : undefined}
+              className={item === driverView ? "nav-item active" : "nav-item"}
+              disabled={item !== "Charge" && !data}
+              key={item}
+              onClick={() => setDriverView(item)}
+              title={item}
+              type="button"
+            >
+              <NavIcon name={item} />
+              <span className="nav-label">{item}</span>
             </button>
-          ) : opsNav.map((item) => (
+          )) : opsNav.map((item) => (
             <button
               aria-current={item === opsView ? "page" : undefined}
               className={item === opsView ? "nav-item active" : "nav-item"}
@@ -816,7 +828,12 @@ function App() {
           autoComplete="off"
           className="panel access-panel"
           onSubmit={handleSubmit}
-          style={portal === "ops" || (data !== null && portal === "operator" && view !== "Overview") ? { display: "none" } : undefined}
+          style={
+            portal === "ops" ||
+            (data !== null && ((portal === "operator" && view !== "Overview") || portal === "driver"))
+              ? { display: "none" }
+              : undefined
+          }
         >
           <h2 id="tenant-access">Connect to operator</h2>
           <p className="panel-note" id="token-hint">Enter an Operator UUID and access token. Tokens stay in memory only and are never saved to disk.</p>
@@ -949,6 +966,7 @@ function App() {
               busy={actionBusy}
               data={data}
               headingRef={detailHeading}
+              tab={driverView}
               onFinalizeCharge={(sessionId) =>
                 runOperatorAction("Finalize receipt", (targetTenant, token) =>
                   finalizeSessionCharge(targetTenant, token, sessionId),

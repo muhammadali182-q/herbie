@@ -10,6 +10,7 @@ const numbers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 type DriverPanelProps = {
   data: DashboardData;
   headingRef: Ref<HTMLHeadingElement>;
+  tab: "Charge" | "Receipts";
   busy: boolean;
   onStartSession: (payload: {
     charger_id: string;
@@ -24,6 +25,7 @@ type DriverPanelProps = {
 export function DriverPanel({
   data,
   headingRef,
+  tab,
   busy,
   onStartSession,
   onStopSession,
@@ -40,32 +42,37 @@ export function DriverPanel({
   const stoppedSessions = data.sessions.filter((session) => session.state === "stopped");
   const occupiedKeys = new Set(activeSessions.map((session) => `${session.charger_id}:${session.connector_id}`));
 
-  const connectors = data.chargers.flatMap((charger) =>
-    charger.connectors.map((connector) => {
-      const key = `${charger.id}:${connector.id}`;
-      const reading = data.latest.get(charger.id)?.get(connector.id);
-      const isOccupied = occupiedKeys.has(key);
-      const isFaulted = reading?.payload.status === "faulted";
-      const statusLabel = isOccupied ? "In use" : isFaulted ? "Faulted" : "Available";
-      return {
-        key,
-        chargerId: charger.id,
-        chargerName: charger.name,
-        siteName: siteNames.get(charger.site_id) ?? "Unknown site",
-        connectorId: connector.id,
-        limitW: connector.power_limit_w,
-        reading,
-        disabled: isOccupied || isFaulted,
-        statusLabel,
-      };
-    }),
-  );
+  const [selectedSiteId, setSelectedSiteId] = useState(data.sites[0]?.id ?? "");
+  const activeSiteId = data.sites.some((s) => s.id === selectedSiteId) ? selectedSiteId : (data.sites[0]?.id ?? "");
 
-  const firstAvailable = connectors.find((item) => !item.disabled);
+  const siteConnectors = data.chargers
+    .filter((charger) => !activeSiteId || charger.site_id === activeSiteId)
+    .flatMap((charger) =>
+      charger.connectors.map((connector) => {
+        const key = `${charger.id}:${connector.id}`;
+        const reading = data.latest.get(charger.id)?.get(connector.id);
+        const isOccupied = occupiedKeys.has(key);
+        const isFaulted = reading?.payload.status === "faulted";
+        const statusLabel = isOccupied ? "In use" : isFaulted ? "Faulted" : "Available";
+        return {
+          key,
+          chargerId: charger.id,
+          chargerName: charger.name,
+          siteName: siteNames.get(charger.site_id) ?? "Unknown site",
+          connectorId: connector.id,
+          limitW: connector.power_limit_w,
+          reading,
+          disabled: isOccupied || isFaulted,
+          statusLabel,
+        };
+      }),
+    );
+
+  const firstAvailable = siteConnectors.find((item) => !item.disabled);
   const [selectedConnector, setSelectedConnector] = useState(firstAvailable?.key ?? "");
   const [selectedTariff, setSelectedTariff] = useState(data.tariffs[0]?.id ?? "");
 
-  const activeChoice = connectors.find((item) => item.key === selectedConnector && !item.disabled) ?? firstAvailable;
+  const activeChoice = siteConnectors.find((item) => item.key === selectedConnector && !item.disabled) ?? firstAvailable;
   const activeKey = activeChoice?.key ?? "";
   const activeTariff = data.tariffs.some((t) => t.id === selectedTariff) ? selectedTariff : (data.tariffs[0]?.id ?? "");
 
@@ -80,29 +87,109 @@ export function DriverPanel({
     });
   }
 
+  if (tab === "Receipts") {
+    return (
+      <div className="workflow-stack">
+        <section aria-labelledby="driver-receipts-heading" className="panel">
+          <div className="panel-heading">
+            <h2 id="driver-receipts-heading" ref={headingRef} tabIndex={-1}>Charging receipts</h2>
+          </div>
+          {stoppedSessions.length ? (
+            <ul className="workflow-list" role="list">
+              {stoppedSessions.map((session) => {
+                const receipt = chargesBySession.get(session.id);
+                return (
+                  <li key={session.id}>
+                    <div className="action-row">
+                      <strong>{chargerNames.get(session.charger_id) ?? session.charger_id} / Connector {session.connector_id}</strong>
+                      {!receipt && session.tariff_id ? (
+                        <button
+                          className="primary-button"
+                          disabled={busy}
+                          onClick={() => void onFinalizeCharge(session.id)}
+                          type="button"
+                        >
+                          Get receipt
+                        </button>
+                      ) : null}
+                    </div>
+                    {receipt ? (
+                      <dl className="workflow-fields">
+                        <div><dt>Total paid</dt><dd>{formatCurrency(receipt.total_minor, receipt.currency)}</dd></div>
+                        <div><dt>Energy delivered</dt><dd>{numbers.format(receipt.energy_wh / 1000)} kWh</dd></div>
+                        <div><dt>Energy charge</dt><dd>{formatCurrency(receipt.energy_minor, receipt.currency)}</dd></div>
+                        <div><dt>Session fee</dt><dd>{formatCurrency(receipt.session_fee_minor, receipt.currency)}</dd></div>
+                      </dl>
+                    ) : <p className="panel-note">Receipt pending finalization.</p>}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <p className="panel-note">No completed sessions yet.</p>}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="workflow-stack">
       <section aria-labelledby="driver-heading" className="panel">
         <div className="panel-heading">
           <h2 id="driver-heading" ref={headingRef} tabIndex={-1}>Driver</h2>
         </div>
-        {connectors.length > 0 ? (
-          <form className="action-form" onSubmit={handleStart}>
-            <div className="action-grid">
-              <label>
-                Available charger
-                <select onChange={(event) => setSelectedConnector(event.currentTarget.value)} value={activeKey}>
-                  {!activeChoice ? <option value="">No available connectors</option> : null}
-                  {connectors.map((item) => (
+        {data.sites.length > 0 ? (
+          <form className="kiosk-steps action-grid" onSubmit={handleStart}>
+            <div className="kiosk-step">
+              <span className="kiosk-step-label">
+                <span className="kiosk-step-num">1</span>
+                Select location
+              </span>
+              <select
+                aria-label="Select location"
+                onChange={(event) => {
+                  setSelectedSiteId(event.currentTarget.value);
+                  setSelectedConnector("");
+                }}
+                value={activeSiteId}
+              >
+                {data.sites.map((site) => (
+                  <option key={site.id} value={site.id}>{site.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {activeSiteId ? (
+              <div className="kiosk-step">
+                <span className="kiosk-step-label">
+                  <span className="kiosk-step-num">2</span>
+                  Select available charger
+                </span>
+                <select
+                  aria-label="Available charger"
+                  onChange={(event) => setSelectedConnector(event.currentTarget.value)}
+                  value={activeKey}
+                >
+                  {!activeChoice ? <option value="">No available connectors at this site</option> : null}
+                  {siteConnectors.map((item) => (
                     <option disabled={item.disabled} key={item.key} value={item.key}>
-                      {item.siteName} — {item.chargerName} #{item.connectorId} ({item.statusLabel})
+                      {item.chargerName} #{item.connectorId} ({item.statusLabel})
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                Pricing tariff
-                <select onChange={(event) => setSelectedTariff(event.currentTarget.value)} value={activeTariff}>
+              </div>
+            ) : null}
+
+            {activeChoice ? (
+              <div className="kiosk-step">
+                <span className="kiosk-step-label">
+                  <span className="kiosk-step-num">3</span>
+                  Confirm pricing tariff
+                </span>
+                <select
+                  aria-label="Pricing tariff"
+                  onChange={(event) => setSelectedTariff(event.currentTarget.value)}
+                  value={activeTariff}
+                >
                   <option value="">No tariff</option>
                   {data.tariffs.map((tariff) => (
                     <option key={tariff.id} value={tariff.id}>
@@ -110,13 +197,14 @@ export function DriverPanel({
                     </option>
                   ))}
                 </select>
-              </label>
-              <div className="action-submit">
-                <button className="primary-button" disabled={busy || !activeChoice} type="submit">Start charging</button>
               </div>
+            ) : null}
+
+            <div className="action-submit">
+              <button className="primary-button" disabled={busy || !activeChoice} type="submit">Start charging</button>
             </div>
           </form>
-        ) : <p className="panel-note">No chargers are registered for this operator yet.</p>}
+        ) : <p className="panel-note">No charging locations are available for this operator yet.</p>}
       </section>
 
       <section aria-labelledby="driver-active-heading" className="panel">
@@ -151,45 +239,7 @@ export function DriverPanel({
               );
             })}
           </ul>
-        ) : <p className="panel-note">No active charging sessions. Choose an available charger above to begin.</p>}
-      </section>
-
-      <section aria-labelledby="driver-receipts-heading" className="panel">
-        <div className="panel-heading">
-          <h2 id="driver-receipts-heading">Charging receipts</h2>
-        </div>
-        {stoppedSessions.length ? (
-          <ul className="workflow-list" role="list">
-            {stoppedSessions.map((session) => {
-              const receipt = chargesBySession.get(session.id);
-              return (
-                <li key={session.id}>
-                  <div className="action-row">
-                    <strong>{chargerNames.get(session.charger_id) ?? session.charger_id} / Connector {session.connector_id}</strong>
-                    {!receipt && session.tariff_id ? (
-                      <button
-                        className="outline-button"
-                        disabled={busy}
-                        onClick={() => void onFinalizeCharge(session.id)}
-                        type="button"
-                      >
-                        Get receipt
-                      </button>
-                    ) : null}
-                  </div>
-                  {receipt ? (
-                    <dl className="workflow-fields">
-                      <div><dt>Total paid</dt><dd>{formatCurrency(receipt.total_minor, receipt.currency)}</dd></div>
-                      <div><dt>Energy delivered</dt><dd>{numbers.format(receipt.energy_wh / 1000)} kWh</dd></div>
-                      <div><dt>Energy charge</dt><dd>{formatCurrency(receipt.energy_minor, receipt.currency)}</dd></div>
-                      <div><dt>Session fee</dt><dd>{formatCurrency(receipt.session_fee_minor, receipt.currency)}</dd></div>
-                    </dl>
-                  ) : <p className="panel-note">Receipt pending finalization.</p>}
-                </li>
-              );
-            })}
-          </ul>
-        ) : <p className="panel-note">No completed sessions yet.</p>}
+        ) : <p className="panel-note">No active charging sessions. Complete steps 1–3 above to begin.</p>}
       </section>
     </div>
   );
