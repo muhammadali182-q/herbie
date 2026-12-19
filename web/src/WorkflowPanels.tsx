@@ -30,10 +30,7 @@ export function SessionsPanels({ data, headingRef }: PanelProps) {
     <div className="workflow-stack">
       <section aria-labelledby="sessions-heading" className="panel">
         <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Session lifecycle</p>
-            <h2 id="sessions-heading" ref={headingRef} tabIndex={-1}>Sessions</h2>
-          </div>
+          <h2 id="sessions-heading" ref={headingRef} tabIndex={-1}>Sessions</h2>
         </div>
         {(["active", "stopped"] as const).map((state) => {
           const sessions = data.sessions.filter((session) => session.state === state);
@@ -67,10 +64,7 @@ export function SessionsPanels({ data, headingRef }: PanelProps) {
 
       <section aria-labelledby="allocations-heading" className="panel">
         <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Current connector setpoints</p>
-            <h2 id="allocations-heading">Power allocations</h2>
-          </div>
+          <h2 id="allocations-heading">Power allocations</h2>
         </div>
         {data.allocations.length ? (
           <>
@@ -124,10 +118,7 @@ export function BillingPanels({ data, headingRef, busy = false, onFinalizeCharge
     <>
       <section aria-labelledby="billing-heading" className="panel">
         <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Platform session usage</p>
-            <h2 id="billing-heading" ref={headingRef} tabIndex={-1}>Billing</h2>
-          </div>
+          <h2 id="billing-heading" ref={headingRef} tabIndex={-1}>Billing</h2>
         </div>
         <dl className="workflow-fields">
           {usage.period_start !== null && usage.period_end !== null ? (
@@ -144,10 +135,7 @@ export function BillingPanels({ data, headingRef, busy = false, onFinalizeCharge
 
       <section aria-labelledby="charges-heading" className="panel">
         <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Operator billing</p>
-            <h2 id="charges-heading">Finalized session charges</h2>
-          </div>
+          <h2 id="charges-heading">Finalized session charges</h2>
         </div>
         {onFinalizeCharge && unbilledStopped.length > 0 ? (
           <div className="action-bar">
@@ -191,10 +179,7 @@ export function BillingPanels({ data, headingRef, busy = false, onFinalizeCharge
 
       <section aria-labelledby="invoices-heading" className="panel">
         <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Platform billing</p>
-            <h2 id="invoices-heading">Platform invoices</h2>
-          </div>
+          <h2 id="invoices-heading">Platform invoices</h2>
         </div>
         {onFinalizeInvoice ? (
           <form className="action-form" onSubmit={handleInvoiceSubmit}>

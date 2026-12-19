@@ -98,6 +98,28 @@ function summarizeSites(data: DashboardData) {
   });
 }
 
+function NavIcon({ name }: { name: string }) {
+  const props = { width: 17, height: 17, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
+  switch (name) {
+    case "Overview":
+      return <svg {...props}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
+    case "Sites":
+      return <svg {...props}><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></svg>;
+    case "Chargers":
+      return <svg {...props}><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" /></svg>;
+    case "Sessions":
+      return <svg {...props}><path d="M3 12h4l3-7 4 14 3-7h4" /></svg>;
+    case "Billing":
+      return <svg {...props}><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /></svg>;
+    case "Charging kiosk":
+      return <svg {...props}><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" /></svg>;
+    case "Health & Metrics":
+      return <svg {...props}><circle cx="12" cy="12" r="9" /><path d="M8 12h2l1.5-3 2 6 1.5-3H16" /></svg>;
+    default:
+      return <svg {...props}><path d="M4 19V9" /><path d="M10 19V5" /><path d="M16 19v-7" /><path d="M21 19H3" /></svg>;
+  }
+}
+
 function LoadPanel({ sites }: { sites: SiteLoad[] | null }) {
   const chartSites = sites?.slice(0, previewSiteCount).flatMap(({ site, powerW }, index) =>
     powerW === null ? [] : [{ site, powerW, index }],
@@ -106,10 +128,7 @@ function LoadPanel({ sites }: { sites: SiteLoad[] | null }) {
   return (
     <article className="panel load-panel">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Live site demand vs configured limit</p>
-          <h2>Site power usage</h2>
-        </div>
+        <h2>Site power usage</h2>
         {sites?.length ? (
           <div className="load-total">
             {chartSites.length > 0 ? (
@@ -160,10 +179,7 @@ function AlertsStrip({ alerts }: { alerts: ConnectorAlert[] }) {
   return (
     <section aria-label="Active fleet alerts" className="panel alert-strip">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Fault and offline monitoring</p>
-          <h2>Active alerts ({alerts.length})</h2>
-        </div>
+        <h2>Active alerts ({alerts.length})</h2>
       </div>
       <ul className="alert-list" role="list">
         {alerts.map((alert) => (
@@ -220,10 +236,7 @@ function SitesPanel({ sites, onOpen, headingRef, busy = false, onSaveSite }: {
   return (
     <section className="panel sites-panel">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Configured limits and reported power</p>
-          <h2 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{onOpen ? "Site load and limits" : "Sites"}</h2>
-        </div>
+        <h2 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{onOpen ? "Site load and limits" : "Sites"}</h2>
         {onOpen ? <button className="text-button" disabled={!sites?.length} onClick={onOpen} type="button">Open all sites</button> : null}
       </div>
 
@@ -322,10 +335,7 @@ function ChargersPanel({ data, headingRef, busy = false, onSaveCharger }: {
   return (
     <section className="panel sites-panel">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Inventory and latest connector samples</p>
-          <h2 ref={headingRef} tabIndex={-1}>Chargers</h2>
-        </div>
+        <h2 ref={headingRef} tabIndex={-1}>Chargers</h2>
       </div>
       {onSaveCharger && data.sites.length > 0 ? (
         <form className="action-form" onSubmit={handleAddCharger}>
@@ -417,10 +427,7 @@ function TariffsPanel({ tariffs, preview = false, busy = false, onCreateTariff }
   return (
     <article className="panel">
       <div className="panel-heading">
-        <div>
-          <p className="eyebrow">Billing configuration</p>
-          <h2>Tariffs</h2>
-        </div>
+        <h2>Tariffs</h2>
       </div>
       {!preview && onCreateTariff ? (
         <form className="action-form" onSubmit={handleAddTariff}>
@@ -469,6 +476,7 @@ function TariffsPanel({ tariffs, preview = false, busy = false, onCreateTariff }
 function App() {
   const [portal, setPortal] = useState<Portal>(initialPortal);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [tenantInput, setTenantInput] = useState("");
   const [state, setState] = useState<SnapshotState>({ status: "idle" });
   const [view, setView] = useState<OperatorView>("Overview");
@@ -543,13 +551,13 @@ function App() {
     setView("Overview");
   }
 
-  function fetchSnapshot(targetTenant: string, token: string, preserveView = false) {
+  function fetchSnapshot(targetTenant: string, token: string, preserveView = false): Promise<void> {
     activeRequest.current?.abort();
     const request = new AbortController();
     activeRequest.current = request;
     if (!preserveView) setState({ status: "loading" });
 
-    void loadDashboard(targetTenant, token, request.signal).then((snapshot) => {
+    return loadDashboard(targetTenant, token, request.signal).then((snapshot) => {
       if (activeRequest.current !== request) return;
       activeRequest.current = null;
       sessionToken.current = token;
@@ -582,8 +590,8 @@ function App() {
     setActionMessage(null);
     try {
       await action(tenantId, token);
+      await fetchSnapshot(tenantId, token, true);
       setActionMessage({ kind: "ok", text: `${label} completed.` });
-      fetchSnapshot(tenantId, token, true);
     } catch (error: unknown) {
       let text = `${label} failed.`;
       if (error instanceof DashboardHttpError) {
@@ -614,71 +622,131 @@ function App() {
       return;
     }
     input.value = "";
-    fetchSnapshot(tenantId, token);
+    void fetchSnapshot(tenantId, token);
   }
 
+  const operatorTitles: Record<OperatorView, string> = {
+    Overview: "Charging operations",
+    Sites: "Site directory",
+    Chargers: "Charger inventory",
+    Sessions: "Sessions & power",
+    Billing: "Billing & tariffs",
+  };
+  const pageTitle = portal === "operator"
+    ? operatorTitles[view]
+    : portal === "driver"
+      ? "Charge your vehicle"
+      : opsView;
+
   return (
-    <div className="console-shell">
+    <div className={sidebarCollapsed ? "console-shell sidebar-collapsed" : "console-shell"}>
       <aside className="sidebar">
         <div className="brand-block">
-          <span className="brand-mark" aria-hidden="true">
-            H
-          </span>
-          <div>
-            <strong>H.E.R.B.I.E.</strong>
-            <span>{portalMeta[portal].subtitle}</span>
-          </div>
+          {!sidebarCollapsed ? (
+            <div className="brand-copy">
+              <strong>H.E.R.B.I.E</strong>
+              <span>{portalMeta[portal].subtitle}</span>
+            </div>
+          ) : null}
+          <button
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="sidebar-toggle"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            type="button"
+          >
+            {sidebarCollapsed ? "\u203A" : "\u2039"}
+          </button>
         </div>
 
         <nav aria-label="Primary navigation">
-          {portal === "operator" ? operatorNav.map((item, index) => (
+          {portal === "operator" ? operatorNav.map((item) => (
             <button
               aria-current={item === view ? "page" : undefined}
               className={item === view ? "nav-item active" : "nav-item"}
               disabled={item !== "Overview" && !data}
               key={item}
               onClick={() => setView(item)}
+              title={item}
               type="button"
             >
-              <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-              {item}
+              <NavIcon name={item} />
+              <span className="nav-label">{item}</span>
             </button>
           )) : portal === "driver" ? (
-            <button aria-current="page" className="nav-item active" type="button">
-              <span aria-hidden="true">01</span>
-              Charging kiosk
+            <button aria-current="page" className="nav-item active" title="Charging kiosk" type="button">
+              <NavIcon name="Charging kiosk" />
+              <span className="nav-label">Charging kiosk</span>
             </button>
-          ) : opsNav.map((item, index) => (
+          ) : opsNav.map((item) => (
             <button
               aria-current={item === opsView ? "page" : undefined}
               className={item === opsView ? "nav-item active" : "nav-item"}
               key={item}
               onClick={() => setOpsView(item)}
+              title={item}
               type="button"
             >
-              <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-              {item}
+              <NavIcon name={item} />
+              <span className="nav-label">{item}</span>
             </button>
           ))}
         </nav>
 
         <div className="sidebar-foot">
           <span className={data ? "pulse-dot snapshot-loaded" : "pulse-dot"} aria-hidden="true" />
-          <div>
-            <strong>{data ? "Tenant snapshot loaded" : portalMeta[portal].label}</strong>
-            <span>{data && lastLoadedAt ? `Updated ${lastLoadedAt} UTC` : "API workspace"}</span>
-          </div>
+          {!sidebarCollapsed ? (
+            <div>
+              <strong>{data ? "Connected" : portalMeta[portal].label}</strong>
+              <span>{data && lastLoadedAt ? `Updated ${lastLoadedAt} UTC` : "API workspace"}</span>
+            </div>
+          ) : null}
         </div>
       </aside>
 
       <main>
         <header className="topbar">
           <div>
-            <p className="eyebrow">{portalMeta[portal].eyebrow}</p>
-            <h1>{portalMeta[portal].title}</h1>
+            <h1>{pageTitle}</h1>
           </div>
           <div className="topbar-actions">
-            <span className="snapshot-badge">{data ? "API snapshot" : portalMeta[portal].label}</span>
+            {data && portal !== "ops" ? (
+              <>
+                <button
+                  className="outline-button"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    if (tenantId && sessionToken.current) void fetchSnapshot(tenantId, sessionToken.current, true);
+                  }}
+                  type="button"
+                >
+                  Refresh
+                </button>
+                {portal === "operator" ? (
+                  <button
+                    className="outline-button"
+                    disabled={actionBusy}
+                    onClick={() => {
+                      void runOperatorAction("Export JSON", async (targetTenant, token) => {
+                        const payload = await fetchTenantExport(targetTenant, token);
+                        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement("a");
+                        link.href = url;
+                        link.download = `herbie-tenant-${targetTenant}.json`;
+                        link.click();
+                        URL.revokeObjectURL(url);
+                      });
+                    }}
+                    type="button"
+                  >
+                    Export JSON
+                  </button>
+                ) : null}
+              </>
+            ) : (
+              <span className="snapshot-badge">{portalMeta[portal].label}</span>
+            )}
             <a
               className="outline-button"
               href="https://github.com/muhammadali182-q/herbie/blob/main/docs/product/traceability.md"
@@ -725,7 +793,13 @@ function App() {
           </div>
         </header>
 
-        <form aria-labelledby="tenant-access" autoComplete="off" className="panel access-panel" onSubmit={handleSubmit} style={portal === "ops" ? { display: "none" } : undefined}>
+        <form
+          aria-labelledby="tenant-access"
+          autoComplete="off"
+          className="panel access-panel"
+          onSubmit={handleSubmit}
+          style={portal === "ops" || (data !== null && portal === "operator" && view !== "Overview") ? { display: "none" } : undefined}
+        >
           <h2 id="tenant-access">Connect to operator</h2>
           <p className="panel-note" id="token-hint">Enter an Operator UUID and access token. Tokens stay in memory only and are never saved to disk.</p>
           <div className="access-fields">
@@ -758,37 +832,16 @@ function App() {
             <div className="access-actions">
               <button className="outline-button" type="submit">Load snapshot</button>
               {data ? (
-                <>
-                  <button
-                    className="outline-button"
-                    disabled={actionBusy}
-                    onClick={() => {
-                      if (tenantId && sessionToken.current) fetchSnapshot(tenantId, sessionToken.current, true);
-                    }}
-                    type="button"
-                  >
-                    Refresh snapshot
-                  </button>
-                  <button
-                    className="outline-button"
-                    disabled={actionBusy}
-                    onClick={() => {
-                      void runOperatorAction("Export JSON", async (targetTenant, token) => {
-                        const payload = await fetchTenantExport(targetTenant, token);
-                        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-                        const url = URL.createObjectURL(blob);
-                        const link = document.createElement("a");
-                        link.href = url;
-                        link.download = `herbie-tenant-${targetTenant}.json`;
-                        link.click();
-                        URL.revokeObjectURL(url);
-                      });
-                    }}
-                    type="button"
-                  >
-                    Export JSON
-                  </button>
-                </>
+                <button
+                  className="outline-button"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    if (tenantId && sessionToken.current) void fetchSnapshot(tenantId, sessionToken.current, true);
+                  }}
+                  type="button"
+                >
+                  Refresh snapshot
+                </button>
               ) : null}
               <button className="text-button" onClick={() => {
                 clearSnapshot();
@@ -797,24 +850,26 @@ function App() {
               }} type="button">Clear workspace</button>
             </div>
           </div>
-          <p className="access-feedback" role="status">
-            {state.status === "loading" ? "Loading tenant snapshot..." : data ? `Loaded snapshot for tenant ${data.tenantId}.` : "No snapshot loaded."}
-          </p>
           {state.status === "error" ? <p className="access-error" role="alert">{state.message}</p> : null}
-          {actionMessage ? (
-            <p className={actionMessage.kind === "err" ? "access-error" : "inline-feedback"}>{actionMessage.text}</p>
-          ) : null}
         </form>
+
+        <p
+          className={portal === "ops" || (data !== null && portal === "operator" && view !== "Overview") ? "sr-only" : "access-feedback status-strip"}
+          role="status"
+        >
+          {state.status === "loading" ? "Loading tenant snapshot..." : data ? `Loaded snapshot for tenant ${data.tenantId}.` : "No snapshot loaded."}
+        </p>
+
+        {actionMessage ? (
+          <p className={actionMessage.kind === "err" ? "access-error action-banner" : "inline-feedback action-banner"}>{actionMessage.text}</p>
+        ) : null}
 
         {portal === "ops" ? (
           opsView === "Health & Metrics" ? (
             <div className="workflow-stack">
               <section aria-labelledby="platform-health-heading" className="panel">
                 <div className="panel-heading">
-                  <div>
-                    <p className="eyebrow">Platform operations</p>
-                    <h2 id="platform-health-heading" ref={detailHeading} tabIndex={-1}>Platform health</h2>
-                  </div>
+                  <h2 id="platform-health-heading" ref={detailHeading} tabIndex={-1}>Platform health</h2>
                   <button
                     className="outline-button"
                     disabled={healthLoading}
@@ -893,10 +948,7 @@ function App() {
           ) : (
             <section className="panel">
               <div className="panel-heading">
-                <div>
-                  <p className="eyebrow">EV driver kiosk</p>
-                  <h2>Connect to an operator station</h2>
-                </div>
+                <h2>Connect to an operator station</h2>
               </div>
               <p className="panel-note">Enter a tenant UUID and bearer token above to see available chargers and start a session.</p>
             </section>
@@ -982,7 +1034,7 @@ function App() {
         ) : null}
 
         <footer>
-          <span>H.E.R.B.I.E. / SE 315 Cloud Computing</span>
+          <span>H.E.R.B.I.E / SE 315 Cloud Computing</span>
           <span>Bearer token kept in memory only; cleared on workspace reset.</span>
         </footer>
       </main>

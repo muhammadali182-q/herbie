@@ -84,10 +84,7 @@ export function DriverPanel({
     <div className="workflow-stack">
       <section aria-labelledby="driver-heading" className="panel">
         <div className="panel-heading">
-          <div>
-            <p className="eyebrow">EV driver kiosk</p>
-            <h2 id="driver-heading" ref={headingRef} tabIndex={-1}>Driver</h2>
-          </div>
+          <h2 id="driver-heading" ref={headingRef} tabIndex={-1}>Driver</h2>
         </div>
         {connectors.length > 0 ? (
           <form className="action-form" onSubmit={handleStart}>
@@ -124,10 +121,7 @@ export function DriverPanel({
 
       <section aria-labelledby="driver-active-heading" className="panel">
         <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Live charging</p>
-            <h2 id="driver-active-heading">Active driver sessions</h2>
-          </div>
+          <h2 id="driver-active-heading">Active driver sessions</h2>
         </div>
         {activeSessions.length ? (
           <ul className="workflow-list" role="list">
@@ -162,10 +156,7 @@ export function DriverPanel({
 
       <section aria-labelledby="driver-receipts-heading" className="panel">
         <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Completed sessions</p>
-            <h2 id="driver-receipts-heading">Charging receipts</h2>
-          </div>
+          <h2 id="driver-receipts-heading">Charging receipts</h2>
         </div>
         {stoppedSessions.length ? (
           <ul className="workflow-list" role="list">
