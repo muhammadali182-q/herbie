@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent, Ref } from "react";
 
+import { formatCurrency } from "./dashboard";
 import type { DashboardData } from "./dashboard";
 
 const integers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -35,33 +36,45 @@ export function DriverPanel({
   );
   const chargesBySession = new Map(data.charges.map((charge) => [charge.session_id, charge]));
 
-  const connectors = data.chargers.flatMap((charger) =>
-    charger.connectors.map((connector) => ({
-      key: `${charger.id}:${connector.id}`,
-      chargerId: charger.id,
-      chargerName: charger.name,
-      siteName: siteNames.get(charger.site_id) ?? "Unknown site",
-      connectorId: connector.id,
-      limitW: connector.power_limit_w,
-      reading: data.latest.get(charger.id)?.get(connector.id),
-    })),
-  );
-
-  const [selectedConnector, setSelectedConnector] = useState(connectors[0]?.key ?? "");
-  const [selectedTariff, setSelectedTariff] = useState(data.tariffs[0]?.id ?? "");
-  const activeKey = connectors.some((c) => c.key === selectedConnector) ? selectedConnector : (connectors[0]?.key ?? "");
-  const activeTariff = data.tariffs.some((t) => t.id === selectedTariff) ? selectedTariff : (data.tariffs[0]?.id ?? "");
-
   const activeSessions = data.sessions.filter((session) => session.state === "active");
   const stoppedSessions = data.sessions.filter((session) => session.state === "stopped");
+  const occupiedKeys = new Set(activeSessions.map((session) => `${session.charger_id}:${session.connector_id}`));
+
+  const connectors = data.chargers.flatMap((charger) =>
+    charger.connectors.map((connector) => {
+      const key = `${charger.id}:${connector.id}`;
+      const reading = data.latest.get(charger.id)?.get(connector.id);
+      const isOccupied = occupiedKeys.has(key);
+      const isFaulted = reading?.payload.status === "faulted";
+      const statusLabel = isOccupied ? "In use" : isFaulted ? "Faulted" : "Available";
+      return {
+        key,
+        chargerId: charger.id,
+        chargerName: charger.name,
+        siteName: siteNames.get(charger.site_id) ?? "Unknown site",
+        connectorId: connector.id,
+        limitW: connector.power_limit_w,
+        reading,
+        disabled: isOccupied || isFaulted,
+        statusLabel,
+      };
+    }),
+  );
+
+  const firstAvailable = connectors.find((item) => !item.disabled);
+  const [selectedConnector, setSelectedConnector] = useState(firstAvailable?.key ?? "");
+  const [selectedTariff, setSelectedTariff] = useState(data.tariffs[0]?.id ?? "");
+
+  const activeChoice = connectors.find((item) => item.key === selectedConnector && !item.disabled) ?? firstAvailable;
+  const activeKey = activeChoice?.key ?? "";
+  const activeTariff = data.tariffs.some((t) => t.id === selectedTariff) ? selectedTariff : (data.tariffs[0]?.id ?? "");
 
   function handleStart(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const chosen = connectors.find((c) => c.key === activeKey);
-    if (!chosen) return;
+    if (!activeChoice) return;
     void onStartSession({
-      charger_id: chosen.chargerId,
-      connector_id: chosen.connectorId,
+      charger_id: activeChoice.chargerId,
+      connector_id: activeChoice.connectorId,
       weight: 1,
       tariff_id: activeTariff || null,
     });
@@ -72,7 +85,7 @@ export function DriverPanel({
       <section aria-labelledby="driver-heading" className="panel">
         <div className="panel-heading">
           <div>
-            <p className="eyebrow">EV driver charging simulator</p>
+            <p className="eyebrow">EV driver kiosk</p>
             <h2 id="driver-heading" ref={headingRef} tabIndex={-1}>Driver</h2>
           </div>
         </div>
@@ -80,32 +93,33 @@ export function DriverPanel({
           <form className="action-form" onSubmit={handleStart}>
             <div className="action-grid">
               <label>
-                Charger &amp; connector
+                Available charger
                 <select onChange={(event) => setSelectedConnector(event.currentTarget.value)} value={activeKey}>
+                  {!activeChoice ? <option value="">No available connectors</option> : null}
                   {connectors.map((item) => (
-                    <option key={item.key} value={item.key}>
-                      {item.siteName} — {item.chargerName} #{item.connectorId} ({item.reading?.payload.status ?? "no reading"})
+                    <option disabled={item.disabled} key={item.key} value={item.key}>
+                      {item.siteName} — {item.chargerName} #{item.connectorId} ({item.statusLabel})
                     </option>
                   ))}
                 </select>
               </label>
               <label>
-                Tariff
+                Pricing tariff
                 <select onChange={(event) => setSelectedTariff(event.currentTarget.value)} value={activeTariff}>
                   <option value="">No tariff</option>
                   {data.tariffs.map((tariff) => (
                     <option key={tariff.id} value={tariff.id}>
-                      {tariff.name} ({tariff.currency} {tariff.energy_minor_per_kwh}/kWh)
+                      {tariff.name} ({formatCurrency(tariff.energy_minor_per_kwh, tariff.currency)}/kWh + {formatCurrency(tariff.session_fee_minor, tariff.currency)} fee)
                     </option>
                   ))}
                 </select>
               </label>
               <div className="action-submit">
-                <button className="outline-button" disabled={busy} type="submit">Start charging</button>
+                <button className="outline-button" disabled={busy || !activeChoice} type="submit">Start charging</button>
               </div>
             </div>
           </form>
-        ) : <p className="panel-note">No connectors are registered for this operator yet.</p>}
+        ) : <p className="panel-note">No chargers are registered for this operator yet.</p>}
       </section>
 
       <section aria-labelledby="driver-active-heading" className="panel">
@@ -135,15 +149,15 @@ export function DriverPanel({
                   </div>
                   <dl className="workflow-fields">
                     <div><dt>Site</dt><dd>{siteNames.get(session.site_id) ?? session.site_id}</dd></div>
-                    <div><dt>Allocated target</dt><dd>{alloc ? `${numbers.format(alloc.target_w / 1000)} kW` : "-"}</dd></div>
-                    <div><dt>Measured power</dt><dd>{reading ? `${numbers.format(reading.payload.power_w / 1000)} kW` : "No reading"}</dd></div>
+                    <div><dt>Allocated power</dt><dd>{alloc ? `${numbers.format(alloc.target_w / 1000)} kW` : "-"}</dd></div>
+                    <div><dt>Live meter power</dt><dd>{reading ? `${numbers.format(reading.payload.power_w / 1000)} kW` : "No reading"}</dd></div>
                     <div><dt>Meter energy</dt><dd>{reading ? `${integers.format(reading.payload.cumulative_energy_wh)} Wh` : "-"}</dd></div>
                   </dl>
                 </li>
               );
             })}
           </ul>
-        ) : <p className="panel-note">No active charging sessions. Select a connector above to start charging.</p>}
+        ) : <p className="panel-note">No active charging sessions. Choose an available charger above to begin.</p>}
       </section>
 
       <section aria-labelledby="driver-receipts-heading" className="panel">
@@ -174,10 +188,10 @@ export function DriverPanel({
                   </div>
                   {receipt ? (
                     <dl className="workflow-fields">
-                      <div><dt>Total paid</dt><dd>{receipt.currency} {integers.format(receipt.total_minor)} minor units</dd></div>
-                      <div><dt>Energy delivered</dt><dd>{integers.format(receipt.energy_wh)} Wh</dd></div>
-                      <div><dt>Energy charge</dt><dd>{receipt.currency} {integers.format(receipt.energy_minor)} minor units</dd></div>
-                      <div><dt>Session fee</dt><dd>{receipt.currency} {integers.format(receipt.session_fee_minor)} minor units</dd></div>
+                      <div><dt>Total paid</dt><dd>{formatCurrency(receipt.total_minor, receipt.currency)}</dd></div>
+                      <div><dt>Energy delivered</dt><dd>{numbers.format(receipt.energy_wh / 1000)} kWh</dd></div>
+                      <div><dt>Energy charge</dt><dd>{formatCurrency(receipt.energy_minor, receipt.currency)}</dd></div>
+                      <div><dt>Session fee</dt><dd>{formatCurrency(receipt.session_fee_minor, receipt.currency)}</dd></div>
                     </dl>
                   ) : <p className="panel-note">Receipt pending finalization.</p>}
                 </li>

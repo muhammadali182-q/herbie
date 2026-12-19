@@ -204,11 +204,11 @@ describe("tenant operator console", () => {
     const integers = new Intl.NumberFormat();
     expect(allocations.getByText(`${integers.format(target.target_w)} W`)).toBeInTheDocument();
     expect(allocations.getByText(`${integers.format(target.applied_w)} W`)).toBeInTheDocument();
-    expect(allocations.getByText("Current target not acknowledged")).toBeInTheDocument();
+    expect(allocations.getByText("Pending charger ACK")).toBeInTheDocument();
     expect(allocations.getByText("No target issued")).toBeInTheDocument();
-    expect(allocations.getByText("No ACK received")).toBeInTheDocument();
+    expect(allocations.getByText("Not confirmed yet")).toBeInTheDocument();
     expect(allocations.getAllByText("0 W")).toHaveLength(2);
-    expect(allocations.getByText("Current target acknowledged")).toBeInTheDocument();
+    expect(allocations.getByText("Confirmed by charger")).toBeInTheDocument();
 
     fireEvent.click(nav.getByRole("button", { name: "Billing" }));
     expect(screen.getByRole("heading", { name: "Billing" })).toHaveFocus();
@@ -218,15 +218,15 @@ describe("tenant operator console", () => {
     expect(usage.getByText("2")).toBeInTheDocument();
     const charges = within(screen.getByRole("region", { name: "Finalized session charges" }));
     expect(charges.getByText(`${integers.format(charge.energy_wh)} Wh`)).toBeInTheDocument();
-    expect(charges.getByText("USD 115 minor units")).toBeInTheDocument();
-    expect(charges.getByText("USD 91 minor units")).toBeInTheDocument();
+    expect(charges.getByText("$1.15")).toBeInTheDocument();
+    expect(charges.getByText("$0.91")).toBeInTheDocument();
     const invoices = within(screen.getByRole("region", { name: "Platform invoices" }));
     expect(invoices.getByText(`Invoice ${invoice.id}`)).toBeInTheDocument();
     expect(invoices.getAllByText(/ UTC$/).map((time) => time.getAttribute("datetime"))).toContain(invoice.period_end);
-    expect(invoices.getByText("USD 10 minor units")).toBeInTheDocument();
-    expect(invoices.getByText("USD 0 minor units")).toBeInTheDocument();
+    expect(invoices.getByText("$0.10")).toBeInTheDocument();
+    expect(invoices.getByText("$0.00")).toBeInTheDocument();
     expect(screen.getByText("Night tariff")).toBeInTheDocument();
-    expect(screen.getAllByText("USD minor units: 32 / kWh, 75 / session")).toHaveLength(2);
+    expect(screen.getAllByText("$0.32 / kWh · $0.75 / session")).toHaveLength(2);
   });
 
   it("ignores an older tenant's session page that arrives after the new tenant has loaded", async () => {
@@ -432,6 +432,12 @@ describe("tenant operator console", () => {
     expect(screen.getByRole("link", { name: "Open Driver Kiosk in new tab" })).toHaveAttribute("href", "/?portal=driver");
     fireEvent.click(screen.getByRole("menuitem", { name: "Driver Kiosk" }));
     expect(screen.getByRole("heading", { name: "Driver" })).toBeInTheDocument();
+
+    // Connector 1 has an active session and must be marked disabled (In use); Connector 2 is available.
+    const busyOption = screen.getByRole("option", { name: /Charger One #1 \(In use\)/ });
+    expect(busyOption).toBeDisabled();
+    const freeOption = screen.getByRole("option", { name: /Charger One #2 \(Available\)/ });
+    expect(freeOption).not.toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Start charging" }));
     expect(await screen.findByText("Start charging completed.")).toBeInTheDocument();

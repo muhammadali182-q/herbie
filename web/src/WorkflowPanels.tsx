@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent, Ref } from "react";
 
+import { formatCurrency } from "./dashboard";
 import type { DashboardData } from "./dashboard";
 
 const integers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -17,8 +18,8 @@ function Timestamp({ value }: { value: string }) {
   return <time dateTime={value}>{timestamps.format(Date.parse(value))} UTC</time>;
 }
 
-function minorUnits(amount: number, currency: string) {
-  return `${currency} ${integers.format(amount)} minor units`;
+function money(amount: number, currency: string) {
+  return formatCurrency(amount, currency);
 }
 
 export function SessionsPanels({ data, headingRef }: PanelProps) {
@@ -73,7 +74,7 @@ export function SessionsPanels({ data, headingRef }: PanelProps) {
         </div>
         {data.allocations.length ? (
           <>
-            <p className="panel-note">ACKed power is the last setpoint acknowledged by the charger, not measured power.</p>
+            <p className="panel-note">Confirmed power is the last setpoint acknowledged by the charger, not live metered power.</p>
             <ul className="workflow-list" role="list">
               {data.allocations.map((allocation) => (
                 <li key={`${allocation.charger_id}:${allocation.connector_id}`}>
@@ -85,13 +86,13 @@ export function SessionsPanels({ data, headingRef }: PanelProps) {
                       <dd>{allocation.version === 0 ? "No target issued" : `${integers.format(allocation.target_w)} W`}</dd>
                     </div>
                     <div>
-                      <dt>ACKed power</dt>
-                      <dd>{allocation.applied_version === 0 ? "No ACK received" : `${integers.format(allocation.applied_w)} W`}</dd>
+                      <dt>Confirmed power (ACK)</dt>
+                      <dd>{allocation.applied_version === 0 ? "Not confirmed yet" : `${integers.format(allocation.applied_w)} W`}</dd>
                     </div>
                     <div>
                       <dt>Command status</dt>
                       <dd>{allocation.version === 0 ? "Never commanded" : allocation.applied_version === allocation.version
-                        ? "Current target acknowledged" : "Current target not acknowledged"}</dd>
+                        ? "Confirmed by charger" : "Pending charger ACK"}</dd>
                     </div>
                   </dl>
                 </li>
@@ -174,11 +175,11 @@ export function BillingPanels({ data, headingRef, busy = false, onFinalizeCharge
               <li key={charge.session_id}>
                 <strong>Session {charge.session_id}</strong>
                 <dl className="workflow-fields">
-                  <div><dt>Total charge</dt><dd>{minorUnits(charge.total_minor, charge.currency)}</dd></div>
+                  <div><dt>Total charge</dt><dd>{money(charge.total_minor, charge.currency)}</dd></div>
                   <div><dt>Metered energy</dt><dd>{integers.format(charge.energy_wh)} Wh</dd></div>
-                  <div><dt>Energy charge</dt><dd>{minorUnits(charge.energy_minor, charge.currency)}</dd></div>
-                  <div><dt>Session fee</dt><dd>{minorUnits(charge.session_fee_minor, charge.currency)}</dd></div>
-                  <div><dt>Energy rate</dt><dd>{minorUnits(charge.energy_minor_per_kwh, charge.currency)} / kWh</dd></div>
+                  <div><dt>Energy charge</dt><dd>{money(charge.energy_minor, charge.currency)}</dd></div>
+                  <div><dt>Session fee</dt><dd>{money(charge.session_fee_minor, charge.currency)}</dd></div>
+                  <div><dt>Energy rate</dt><dd>{money(charge.energy_minor_per_kwh, charge.currency)} / kWh</dd></div>
                   <div><dt>Tariff snapshot</dt><dd>{charge.tariff_id} / v{charge.tariff_version}</dd></div>
                   <div><dt>Charged at</dt><dd><Timestamp value={charge.charged_at} /></dd></div>
                 </dl>
@@ -228,12 +229,12 @@ export function BillingPanels({ data, headingRef, busy = false, onFinalizeCharge
               <li key={invoice.id}>
                 <strong>Invoice {invoice.id}</strong>
                 <dl className="workflow-fields">
-                  <div><dt>Total invoice</dt><dd>{minorUnits(invoice.total_minor, invoice.currency)}</dd></div>
+                  <div><dt>Total invoice</dt><dd>{money(invoice.total_minor, invoice.currency)}</dd></div>
                   <div><dt>Period start</dt><dd><Timestamp value={invoice.period_start} /></dd></div>
                   <div><dt>Period end (exclusive)</dt><dd><Timestamp value={invoice.period_end} /></dd></div>
                   <div><dt>Session starts</dt><dd>{integers.format(invoice.starts)}</dd></div>
                   <div><dt>Completed sessions</dt><dd>{integers.format(invoice.completed_sessions)}</dd></div>
-                  <div><dt>Rate per completed session</dt><dd>{minorUnits(invoice.rate_minor_per_completed_session, invoice.currency)}</dd></div>
+                  <div><dt>Rate per completed session</dt><dd>{money(invoice.rate_minor_per_completed_session, invoice.currency)}</dd></div>
                   <div><dt>Created at</dt><dd><Timestamp value={invoice.created_at} /></dd></div>
                 </dl>
               </li>

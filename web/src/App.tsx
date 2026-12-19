@@ -9,6 +9,7 @@ import {
   fetchTenantExport,
   finalizePlatformInvoice,
   finalizeSessionCharge,
+  formatCurrency,
   loadDashboard,
   parseTenantId,
   saveCharger,
@@ -453,7 +454,7 @@ function TariffsPanel({ tariffs, preview = false, busy = false, onCreateTariff }
               <span aria-hidden="true" className="tariff-code">{tariff.currency}</span>
               <p>
                 <strong>{tariff.name}</strong>
-                <small>{tariff.currency} minor units: {numbers.format(tariff.energy_minor_per_kwh)} / kWh, {numbers.format(tariff.session_fee_minor)} / session</small>
+                <small>{formatCurrency(tariff.energy_minor_per_kwh, tariff.currency)} / kWh · {formatCurrency(tariff.session_fee_minor, tariff.currency)} / session</small>
               </p>
               <span className="tariff-version">v{tariff.version}</span>
             </div>
@@ -725,8 +726,8 @@ function App() {
         </header>
 
         <form aria-labelledby="tenant-access" autoComplete="off" className="panel access-panel" onSubmit={handleSubmit} style={portal === "ops" ? { display: "none" } : undefined}>
-          <h2 id="tenant-access">Load a tenant snapshot</h2>
-          <p className="panel-note" id="token-hint">Paste a short-lived bearer token. It is cleared from the form when sent and is not saved.</p>
+          <h2 id="tenant-access">Connect to operator</h2>
+          <p className="panel-note" id="token-hint">Enter an Operator UUID and access token. Tokens stay in memory only and are never saved to disk.</p>
           <div className="access-fields">
             <label>
               Tenant UUID
