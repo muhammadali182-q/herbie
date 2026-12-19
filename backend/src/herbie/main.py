@@ -21,6 +21,7 @@ from herbie.telemetry.repository import TelemetryRepository
 from herbie.tenancy.api import tenant_router
 from herbie.tenancy.auth import JwtVerifier
 from herbie.tenancy.fleet import PostgresFleet
+from herbie.tenancy.ratelimit import TenantRateLimiter
 
 
 class HealthResponse(BaseModel):
@@ -93,7 +94,15 @@ def create_app(
         app_settings.oidc_public_key,
     )
     verifier = JwtVerifier(issuer, audience, key) if issuer and audience and key else None
-    application.include_router(tenant_router(fleet, verifier, telemetry))
+    limiter = (
+        TenantRateLimiter(
+            app_settings.tenant_rate_limit_per_minute,
+            app_settings.tenant_rate_limit_burst,
+        )
+        if app_settings.tenant_rate_limit_per_minute > 0
+        else None
+    )
+    application.include_router(tenant_router(fleet, verifier, telemetry, limiter))
 
     @application.get("/health/live", response_model=HealthResponse, tags=["health"])
     async def liveness() -> HealthResponse:

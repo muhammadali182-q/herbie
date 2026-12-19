@@ -48,6 +48,7 @@ from herbie.tenancy.fleet import (
     Tariff,
     TariffInput,
 )
+from herbie.tenancy.ratelimit import TenantRateLimiter
 
 Limit = Annotated[int, Query(ge=1, le=100)]
 Cursor = Annotated[str | None, Query(max_length=100)]
@@ -117,6 +118,7 @@ def tenant_router(
     fleet: PostgresFleet | None,
     tokens: TokenVerifier | None,
     telemetry: Callable[[], TelemetryRepository],
+    rate_limiter: TenantRateLimiter | None = None,
 ) -> APIRouter:
     """Attach the same verified membership check to all tenant endpoints."""
     router = APIRouter(prefix="/api/v1/tenants/{tenant_id}", tags=["tenant fleet"])
@@ -140,6 +142,19 @@ def tenant_router(
         principal: Principal, tenant_id: UUID, *, write: bool = False
     ) -> AsyncIterator[FleetTransaction]:
         assert fleet is not None  # The authentication dependency requires a configured fleet.
+        if rate_limiter is not None:
+            retry_after = rate_limiter.check(tenant_id)
+            if retry_after is not None:
+                logger.info(
+                    "tenant_rate_limited",
+                    tenant_id=str(tenant_id),
+                    retry_after_s=retry_after,
+                )
+                raise HTTPException(
+                    429,
+                    "Tenant rate limit exceeded",
+                    headers={"Retry-After": str(retry_after)},
+                )
         try:
             async with fleet.transaction(principal, tenant_id, write=write) as transaction:
                 yield transaction
