@@ -459,4 +459,32 @@ describe("tenant operator console", () => {
     expect(await screen.findByText("simplified-mqtt-v1")).toBeInTheDocument();
     expect(screen.getByText("ready")).toBeInTheDocument();
   });
+
+  it("downloads tenant JSON export when clicking Export JSON", async () => {
+    const createObjectUrl = vi.fn(() => "blob:tenant-export");
+    const revokeObjectUrl = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: createObjectUrl, revokeObjectURL: revokeObjectUrl }));
+
+    const fetchMock = vi.fn<typeof fetch>((input) => {
+      if (typeof input !== "string") throw new Error("Expected string URL");
+      const url = new URL(input, "http://localhost");
+      const match = /^\/api\/v1\/tenants\/([^/]+)\/(.+)$/.exec(url.pathname);
+      if (!match) throw new Error(`Unexpected path: ${url.pathname}`);
+      const [, , path] = match;
+      if (path === "export") {
+        return Promise.resolve(Response.json({ tenant_id: tenantA, sites: [siteA] }));
+      }
+      return Promise.resolve(emptyRead({ path }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    submit(tenantA);
+    await screen.findByText(`Loaded snapshot for tenant ${tenantA}.`);
+
+    fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
+    expect(await screen.findByText("Export JSON completed.")).toBeInTheDocument();
+    expect(createObjectUrl).toHaveBeenCalledOnce();
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:tenant-export");
+  });
 });

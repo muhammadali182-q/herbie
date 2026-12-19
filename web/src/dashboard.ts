@@ -422,6 +422,12 @@ export async function fetchPlatformHealth(): Promise<PlatformHealth> {
   };
 }
 
+export async function fetchTenantExport(tenantId: string, token: string): Promise<unknown> {
+  const scope = parseTenantId(tenantId);
+  if (!scope) throw new Error("Invalid tenant UUID.");
+  return readJson(`/api/v1/tenants/${scope}/export`, token, new AbortController().signal);
+}
+
 async function readCollection(path: string, token: string, signal: AbortSignal): Promise<unknown[]> {
   const items: unknown[] = [];
   const seenCursors = new Set<string>();

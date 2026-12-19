@@ -6,6 +6,7 @@ import {
   DashboardHttpError,
   extractAlerts,
   fetchPlatformHealth,
+  fetchTenantExport,
   finalizePlatformInvoice,
   finalizeSessionCharge,
   loadDashboard,
@@ -616,16 +617,37 @@ function App() {
             <div className="access-actions">
               <button className="outline-button" type="submit">Load snapshot</button>
               {data ? (
-                <button
-                  className="outline-button"
-                  disabled={actionBusy}
-                  onClick={() => {
-                    if (tenantId && sessionToken.current) fetchSnapshot(tenantId, sessionToken.current, true);
-                  }}
-                  type="button"
-                >
-                  Refresh snapshot
-                </button>
+                <>
+                  <button
+                    className="outline-button"
+                    disabled={actionBusy}
+                    onClick={() => {
+                      if (tenantId && sessionToken.current) fetchSnapshot(tenantId, sessionToken.current, true);
+                    }}
+                    type="button"
+                  >
+                    Refresh snapshot
+                  </button>
+                  <button
+                    className="outline-button"
+                    disabled={actionBusy}
+                    onClick={() => {
+                      void runOperatorAction("Export JSON", async (targetTenant, token) => {
+                        const payload = await fetchTenantExport(targetTenant, token);
+                        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement("a");
+                        link.href = url;
+                        link.download = `herbie-tenant-${targetTenant}.json`;
+                        link.click();
+                        URL.revokeObjectURL(url);
+                      });
+                    }}
+                    type="button"
+                  >
+                    Export JSON
+                  </button>
+                </>
               ) : null}
               <button className="text-button" onClick={() => {
                 clearSnapshot();
