@@ -36,5 +36,14 @@ versioning once releases begin.
   rollback, restore, offboarding, and teardown procedures.
 - Hosted evidence harnesses for TLS, broker recovery, load and operations, and
   an isolated clean-stack demo covering the charging and billing workflow.
+- Database connectivity check in `/health/ready`, per-tenant token-bucket rate
+  limiting (`429`), active site maintenance-window enforcement on session start,
+  and configurable platform session invoice rate.
+- Server-side tenant fault and offline alert detection (`/alerts`), admin-only
+  RLS-scoped tenant JSON export (`/export`), and API request/latency metrics
+  (`/api/v1/metrics`).
+- Separate Operator, EV Driver, and Platform Ops web portals with topbar
+  switching, interactive fleet/session/billing actions, and unified analytics
+  dashboard styling.
 
 [Unreleased]: https://github.com/muhammadali182-q/herbie/compare/main...HEAD

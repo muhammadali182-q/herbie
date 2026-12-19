@@ -22,6 +22,9 @@ deliverable.
 - [Risk register](roadmap/risk-register.md)
 - [Engineering journal](ENGINEERING_JOURNAL.md)
 - [Local development runbook](runbooks/local-development.md)
+- [Elasticity and batch analytics guide](../tools/TRACK_A.md)
+- [Delivery report](delivery/report.md)
+- [Presentation outline](delivery/presentation-outline.md)
 
 ## Evidence
 
