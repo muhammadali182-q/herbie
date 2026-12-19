@@ -500,4 +500,13 @@ describe("tenant operator console", () => {
     expect(createObjectUrl).toHaveBeenCalledOnce();
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:tenant-export");
   });
+
+  it("closes the portal switcher menu on Escape key", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Switch portal" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
 });

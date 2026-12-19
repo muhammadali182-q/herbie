@@ -471,12 +471,14 @@ function App() {
   const [opsView, setOpsView] = useState<OpsView>("Health & Metrics");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [lastLoadedAt, setLastLoadedAt] = useState<string | null>(null);
   const [platformHealth, setPlatformHealth] = useState<PlatformHealth | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
   const tokenInput = useRef<HTMLInputElement>(null);
   const sessionToken = useRef<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
+  const portalMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => {
     activeRequest.current?.abort();
@@ -486,6 +488,23 @@ function App() {
   useEffect(() => {
     if (portal === "operator" && view !== "Overview") detailHeading.current?.focus();
   }, [portal, view]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    function onMouseDown(event: MouseEvent) {
+      if (portalMenuRef.current && !portalMenuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onMouseDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onMouseDown);
+    };
+  }, [menuOpen]);
 
   function selectPortal(next: Portal) {
     setPortal(next);
@@ -515,6 +534,7 @@ function App() {
     activeRequest.current = null;
     sessionToken.current = null;
     setActionMessage(null);
+    setLastLoadedAt(null);
     setState({ status: "idle" });
     setView("Overview");
   }
@@ -529,6 +549,7 @@ function App() {
       if (activeRequest.current !== request) return;
       activeRequest.current = null;
       sessionToken.current = token;
+      setLastLoadedAt(new Date().toISOString().slice(11, 19));
       setState({ status: "ready", data: snapshot });
     }, (error: unknown) => {
       if (activeRequest.current !== request) return;
@@ -641,7 +662,7 @@ function App() {
           <span className={data ? "pulse-dot snapshot-loaded" : "pulse-dot"} aria-hidden="true" />
           <div>
             <strong>{data ? "Tenant snapshot loaded" : portalMeta[portal].label}</strong>
-            <span>API workspace</span>
+            <span>{data && lastLoadedAt ? `Updated ${lastLoadedAt} UTC` : "API workspace"}</span>
           </div>
         </div>
       </aside>
@@ -660,7 +681,7 @@ function App() {
             >
               View evidence
             </a>
-            <div className="portal-switcher">
+            <div className="portal-switcher" ref={portalMenuRef}>
               <button
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
