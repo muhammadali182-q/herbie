@@ -37,10 +37,11 @@ input {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+select:focus-visible,
 h2[tabindex]:focus-visible {
-  outline: 3px solid #fff;
+  outline: 2px solid #2563eb;
   outline-offset: 2px;
-  box-shadow: 0 0 0 6px #8d3d1e;
+  box-shadow: none;
 }
 
 .sr-only {
@@ -263,6 +264,7 @@ h2 {
   background: #ffffff;
   color: var(--ink);
   font-weight: 600;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .outline-button:hover {
@@ -677,6 +679,11 @@ footer {
 
 .site-stat {
   text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow-fields dd {
+  font-variant-numeric: tabular-nums;
 }
 
 .alert-strip {
@@ -908,6 +915,11 @@ footer {
   .topbar-actions {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .portal-menu {
+    left: 0;
+    right: auto;
   }
 
   .access-fields {
