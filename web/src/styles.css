@@ -687,6 +687,76 @@ footer {
   color: #374151;
 }
 
+.status-error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.health-body {
+  display: grid;
+  gap: 20px;
+  padding: 20px 22px 24px;
+}
+
+.health-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.health-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.health-label {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.health-value {
+  font: 600 0.88rem var(--font-mono);
+  color: var(--ink);
+}
+
+.health-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.health-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: 9px;
+  background: #f8f9fb;
+}
+
+.health-big {
+  font: 600 1.25rem/1.15 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.tone-ok {
+  color: #047857;
+}
+
+.tone-warn {
+  color: #b45309;
+}
+
+.tone-err {
+  color: #b91c1c;
+}
+
 .workflow-group .panel-note {
   padding: 0;
 }
@@ -701,15 +771,15 @@ footer {
   overflow-wrap: anywhere;
 }
 
-.workflow-group .workflow-list > li {
+.workflow-group .workflow-list > li:not(.session-card) {
   padding-inline: 0;
 }
 
-.workflow-group .workflow-list > li:first-child {
+.workflow-group .workflow-list > li:not(.session-card):first-child {
   padding-top: 0;
 }
 
-.workflow-group .workflow-list > li:last-child {
+.workflow-group .workflow-list > li:not(.session-card):last-child {
   padding-bottom: 0;
 }
 

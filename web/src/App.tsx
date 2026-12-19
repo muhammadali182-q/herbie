@@ -935,25 +935,70 @@ function App() {
                   </button>
                 </div>
                 {platformHealth ? (
-                  <>
-                    <dl className="workflow-fields">
-                      <div><dt>Liveness</dt><dd>{platformHealth.live}</dd></div>
-                      <div><dt>Readiness</dt><dd>{platformHealth.ready}</dd></div>
-                      <div><dt>API version</dt><dd>{platformHealth.version}</dd></div>
-                      <div><dt>Protocol</dt><dd>{platformHealth.protocol}</dd></div>
-                      <div><dt>Environment</dt><dd>{platformHealth.environment}</dd></div>
-                    </dl>
+                  <div className="health-body">
+                    <div className="health-meta-grid">
+                      <div className="health-item">
+                        <span className="health-label">Liveness</span>
+                        <span className={platformHealth.live === "ok" ? "status-pill status-active" : "status-pill status-error"}>
+                          {platformHealth.live}
+                        </span>
+                      </div>
+                      <div className="health-item">
+                        <span className="health-label">Readiness</span>
+                        <span className={platformHealth.readyOk ? "status-pill status-active" : "status-pill status-error"}>
+                          {platformHealth.ready}
+                        </span>
+                      </div>
+                      <div className="health-item">
+                        <span className="health-label">API version</span>
+                        <strong className="health-value">{platformHealth.version}</strong>
+                      </div>
+                      <div className="health-item">
+                        <span className="health-label">Protocol</span>
+                        <strong className="health-value">{platformHealth.protocol}</strong>
+                      </div>
+                      <div className="health-item">
+                        <span className="health-label">Environment</span>
+                        <span className="status-pill status-stopped">{platformHealth.environment}</span>
+                      </div>
+                    </div>
                     {platformHealth.metrics ? (
-                      <dl className="workflow-fields">
-                        <div><dt>Total requests</dt><dd>{numbers.format(platformHealth.metrics.total_requests)}</dd></div>
-                        <div><dt>2xx OK</dt><dd>{numbers.format(platformHealth.metrics.status_2xx)}</dd></div>
-                        <div><dt>4xx Client</dt><dd>{numbers.format(platformHealth.metrics.status_4xx)}</dd></div>
-                        <div><dt>429 Rate limited</dt><dd>{numbers.format(platformHealth.metrics.status_429)}</dd></div>
-                        <div><dt>5xx Server</dt><dd>{numbers.format(platformHealth.metrics.status_5xx)}</dd></div>
-                        <div><dt>Latency p50 / p95 / p99</dt><dd>{platformHealth.metrics.latency_p50_ms} / {platformHealth.metrics.latency_p95_ms} / {platformHealth.metrics.latency_p99_ms} ms</dd></div>
-                      </dl>
+                      <div className="health-metrics-grid">
+                        <div className="health-tile">
+                          <span className="health-label">Total requests</span>
+                          <strong className="health-big">{numbers.format(platformHealth.metrics.total_requests)}</strong>
+                        </div>
+                        <div className="health-tile">
+                          <span className="health-label">2xx OK</span>
+                          <strong className="health-big tone-ok">{numbers.format(platformHealth.metrics.status_2xx)}</strong>
+                        </div>
+                        <div className="health-tile">
+                          <span className="health-label">4xx Client</span>
+                          <strong className={platformHealth.metrics.status_4xx > 0 ? "health-big tone-warn" : "health-big"}>
+                            {numbers.format(platformHealth.metrics.status_4xx)}
+                          </strong>
+                        </div>
+                        <div className="health-tile">
+                          <span className="health-label">429 Rate limited</span>
+                          <strong className={platformHealth.metrics.status_429 > 0 ? "health-big tone-warn" : "health-big"}>
+                            {numbers.format(platformHealth.metrics.status_429)}
+                          </strong>
+                        </div>
+                        <div className="health-tile">
+                          <span className="health-label">5xx Server</span>
+                          <strong className={platformHealth.metrics.status_5xx > 0 ? "health-big tone-err" : "health-big"}>
+                            {numbers.format(platformHealth.metrics.status_5xx)}
+                          </strong>
+                        </div>
+                        <div className="health-tile">
+                          <span className="health-label">Latency p50 / p95 / p99</span>
+                          <strong className={platformHealth.metrics.latency_p95_ms < 1000 ? "health-big tone-ok" : "health-big tone-err"}>
+                            {platformHealth.metrics.latency_p50_ms} / {platformHealth.metrics.latency_p95_ms} / {platformHealth.metrics.latency_p99_ms} ms
+                          </strong>
+                        </div>
+                      </div>
                     ) : null}
-                  </>
+                  </div>
                 ) : <p className="panel-note">Click Check platform health to probe /health/live, /health/ready, /api/v1/meta, and /api/v1/metrics.</p>}
               </section>
             </div>
