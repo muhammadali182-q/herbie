@@ -74,6 +74,17 @@ class ConnectorAlert(BaseModel):
     detail: str
 
 
+class TenantExport(BaseModel):
+    tenant_id: UUID
+    exported_at: datetime
+    sites: list[Site]
+    chargers: list[Charger]
+    tariffs: list[Tariff]
+    sessions: list[Session]
+    charges: list[SessionCharge]
+    invoices: list[Invoice]
+
+
 def _cursor_value(tenant_id: UUID, resource: str, cursor: str) -> str:
     tenant, label, anchor = cursor.split("/")
     if tenant != str(tenant_id) or label != resource:
@@ -427,5 +438,22 @@ def tenant_router(
                 resolved, tenant_sites, tenant_chargers, list(readings), datetime.now(UTC)
             )
         )
+
+    @router.get("/export")
+    async def export_tenant(tenant_id: UUID, principal: Verified) -> TenantExport:
+        async with scoped(principal, tenant_id, write=True) as tx:
+            resolved = tx.tenant_id
+            session_store = SessionStore(tx)
+            billing_store = BillingStore(tx, platform_rate_minor=platform_session_rate_minor)
+            return TenantExport(
+                tenant_id=resolved,
+                exported_at=datetime.now(UTC),
+                sites=await tx.sites(None, 1000),
+                chargers=await tx.chargers(None, 1000),
+                tariffs=await tx.tariffs(None, 1000),
+                sessions=await session_store.sessions(None, 1000),
+                charges=await billing_store.charges(None, 1000),
+                invoices=await billing_store.invoices(None, 1000),
+            )
 
     return router
