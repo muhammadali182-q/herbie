@@ -14,10 +14,10 @@ cost figures are targets or models until they are linked to measured evidence.
 - Track B: Solutions on Cloud
 - Three simulated charging operators
 - Simplified, versioned MQTT charger protocol
-- Operator dashboard and cloud-hosted API
-- Per-tenant sites, chargers, tariffs, and power limits
-- Session authorization, metering, allocation, and billing
-- Reproducible deployment, monitoring, upgrade, and teardown procedures
+- Operator and driver web console over the tenant-scoped API
+- Per-tenant sites, chargers, tariffs, maintenance windows, power limits, and rate limits
+- Session authorization, metering, allocation, fault alerts, and configurable billing
+- Reproducible deployment, readiness monitoring, upgrade, and teardown procedures
 
 Real charger hardware, payment processing, and full OCPP conformance are
 outside the semester prototype. See [the project scope](docs/product/scope.md)

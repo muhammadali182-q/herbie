@@ -36,7 +36,9 @@ review deletion plans. AWS work requires an approved account, region, role,
 budget, and operator access before any apply.
 
 The [clean-stack run](../evidence/clean-stack-demo-baseline.md) verified the
-synthetic charging workflow and removed the disposable services. The tested
-code is on `feat/test/integrated`, not `main`; a green candidate is not a
-merged release. AWS validation was offline only. Sustained, peak, and
-hot-tenant runs are partial and do not establish the service-level targets.
+synthetic charging workflow and removed the disposable services. The integrated
+candidate has been merged into `main`, with additional API readiness checks,
+per-tenant rate limiting, maintenance-window enforcement, and interactive
+operator and driver workflows verified locally. AWS validation remains offline
+only, and sustained, peak, and hot-tenant runs remain partial without
+establishing production service-level targets.
