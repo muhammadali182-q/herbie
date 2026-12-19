@@ -316,7 +316,14 @@ export function extractAlerts(data: DashboardData, nowMs = Date.now()): Connecto
 export async function saveSite(
   tenantId: string,
   token: string,
-  payload: { id: string; name: string; power_limit_w: number; offline_alert_after_s: number | null },
+  payload: {
+    id: string;
+    name: string;
+    power_limit_w: number;
+    maintenance_start?: string | null;
+    maintenance_end?: string | null;
+    offline_alert_after_s: number | null;
+  },
 ): Promise<void> {
   const scope = parseTenantId(tenantId);
   if (!scope) throw new Error("Invalid tenant UUID.");
@@ -400,17 +407,51 @@ export type PlatformHealth = {
   version: string;
   protocol: string;
   environment: string;
+  metrics: {
+    total_requests: number;
+    status_2xx: number;
+    status_4xx: number;
+    status_429: number;
+    status_5xx: number;
+    latency_p50_ms: number;
+    latency_p95_ms: number;
+    latency_p99_ms: number;
+  } | null;
 };
 
 export async function fetchPlatformHealth(): Promise<PlatformHealth> {
-  const [liveRes, readyRes, metaRes] = await Promise.all([
+  const [liveRes, readyRes, metaRes, metricsRes] = await Promise.all([
     fetch("/health/live", { cache: "no-store", mode: "same-origin" }),
     fetch("/health/ready", { cache: "no-store", mode: "same-origin" }),
     fetch("/api/v1/meta", { cache: "no-store", mode: "same-origin" }),
+    fetch("/api/v1/metrics", { cache: "no-store", mode: "same-origin" }).catch(() => null),
   ]);
   const liveBody: unknown = liveRes.ok ? await liveRes.json() : null;
   const readyBody: unknown = await readyRes.json().catch(() => null);
   const metaBody: unknown = metaRes.ok ? await metaRes.json() : null;
+  const metricsBody: unknown = metricsRes?.ok ? await metricsRes.json().catch(() => null) : null;
+
+  const metrics =
+    isRecord(metricsBody) &&
+    isNumber(metricsBody.total_requests) &&
+    isNumber(metricsBody.status_2xx) &&
+    isNumber(metricsBody.status_4xx) &&
+    isNumber(metricsBody.status_429) &&
+    isNumber(metricsBody.status_5xx) &&
+    isNumber(metricsBody.latency_p50_ms) &&
+    isNumber(metricsBody.latency_p95_ms) &&
+    isNumber(metricsBody.latency_p99_ms)
+      ? {
+          total_requests: metricsBody.total_requests,
+          status_2xx: metricsBody.status_2xx,
+          status_4xx: metricsBody.status_4xx,
+          status_429: metricsBody.status_429,
+          status_5xx: metricsBody.status_5xx,
+          latency_p50_ms: metricsBody.latency_p50_ms,
+          latency_p95_ms: metricsBody.latency_p95_ms,
+          latency_p99_ms: metricsBody.latency_p99_ms,
+        }
+      : null;
 
   return {
     live: isRecord(liveBody) && typeof liveBody.status === "string" ? liveBody.status : `HTTP ${liveRes.status}`,
@@ -419,6 +460,7 @@ export async function fetchPlatformHealth(): Promise<PlatformHealth> {
     version: isRecord(metaBody) && typeof metaBody.version === "string" ? metaBody.version : "-",
     protocol: isRecord(metaBody) && typeof metaBody.protocol === "string" ? metaBody.protocol : "-",
     environment: isRecord(readyBody) && typeof readyBody.environment === "string" ? readyBody.environment : "-",
+    metrics,
   };
 }
 

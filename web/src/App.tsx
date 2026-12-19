@@ -20,13 +20,43 @@ import type { ConnectorAlert, DashboardData, PlatformHealth } from "./dashboard"
 import { DriverPanel } from "./DriverPanel";
 import { BillingPanels, SessionsPanels } from "./WorkflowPanels";
 
-const navigation = ["Overview", "Sites", "Chargers", "Sessions", "Billing", "Driver", "Scaling & MapReduce"] as const;
+type Portal = "operator" | "driver" | "ops";
+const operatorNav = ["Overview", "Sites", "Chargers", "Sessions", "Billing"] as const;
+const opsNav = ["Health & Metrics", "Scaling & MapReduce"] as const;
+const portalMeta: Record<Portal, { label: string; subtitle: string; eyebrow: string; title: string }> = {
+  operator: {
+    label: "Operator Portal",
+    subtitle: "Fleet control",
+    eyebrow: "Operator workspace / Tenant dashboard",
+    title: "Charging operations",
+  },
+  driver: {
+    label: "Driver Kiosk",
+    subtitle: "EV charging",
+    eyebrow: "EV Driver / Charging kiosk",
+    title: "Charge your vehicle",
+  },
+  ops: {
+    label: "Platform Ops",
+    subtitle: "Cloud operations",
+    eyebrow: "Platform operations / Cloud monitoring",
+    title: "System status",
+  },
+};
+
+function initialPortal(): Portal {
+  const param = new URLSearchParams(window.location.search).get("portal");
+  if (param === "driver" || param === "ops") return param;
+  return "operator";
+}
+
 const scalingDashboardUrl: string =
   (import.meta.env.VITE_SCALING_DASHBOARD_URL as string | undefined) || "http://127.0.0.1:8050";
 const previewSiteCount = 8;
 const numbers = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 
-type View = (typeof navigation)[number];
+type OperatorView = (typeof operatorNav)[number];
+type OpsView = (typeof opsNav)[number];
 type SnapshotState =
   | { status: "idle" | "loading" }
   | { status: "error"; message: string; field?: "tenant" | "token" }
@@ -149,12 +179,20 @@ function SitesPanel({ sites, onOpen, headingRef, busy = false, onSaveSite }: {
   onOpen?: () => void;
   headingRef?: Ref<HTMLHeadingElement>;
   busy?: boolean;
-  onSaveSite?: (payload: { name: string; power_limit_w: number; offline_alert_after_s: number | null }) => Promise<void>;
+  onSaveSite?: (payload: {
+    name: string;
+    power_limit_w: number;
+    maintenance_start: string | null;
+    maintenance_end: string | null;
+    offline_alert_after_s: number | null;
+  }) => Promise<void>;
 }) {
   const shown = onOpen ? sites?.slice(0, previewSiteCount) : sites;
   const [name, setName] = useState("");
   const [powerLimitW, setPowerLimitW] = useState("20000");
   const [offlineAfterS, setOfflineAfterS] = useState("60");
+  const [maintenanceStart, setMaintenanceStart] = useState("");
+  const [maintenanceEnd, setMaintenanceEnd] = useState("");
 
   function handleAddSite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -165,8 +203,14 @@ function SitesPanel({ sites, onOpen, headingRef, busy = false, onSaveSite }: {
     void onSaveSite({
       name: name.trim(),
       power_limit_w: limit,
+      maintenance_start: maintenanceStart ? new Date(maintenanceStart).toISOString() : null,
+      maintenance_end: maintenanceEnd ? new Date(maintenanceEnd).toISOString() : null,
       offline_alert_after_s: offline && offline > 0 ? offline : null,
-    }).then(() => setName(""));
+    }).then(() => {
+      setName("");
+      setMaintenanceStart("");
+      setMaintenanceEnd("");
+    });
   }
 
   return (
@@ -193,6 +237,14 @@ function SitesPanel({ sites, onOpen, headingRef, busy = false, onSaveSite }: {
             <label>
               Offline alert (s)
               <input min={1} onChange={(event) => setOfflineAfterS(event.currentTarget.value)} type="number" value={offlineAfterS} />
+            </label>
+            <label>
+              Maintenance start
+              <input onChange={(event) => setMaintenanceStart(event.currentTarget.value)} type="datetime-local" value={maintenanceStart} />
+            </label>
+            <label>
+              Maintenance end
+              <input onChange={(event) => setMaintenanceEnd(event.currentTarget.value)} type="datetime-local" value={maintenanceEnd} />
             </label>
             <div className="action-submit">
               <button className="outline-button" disabled={busy} type="submit">Add site</button>
@@ -411,9 +463,12 @@ function TariffsPanel({ tariffs, preview = false, busy = false, onCreateTariff }
 }
 
 function App() {
+  const [portal, setPortal] = useState<Portal>(initialPortal);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [tenantInput, setTenantInput] = useState("");
   const [state, setState] = useState<SnapshotState>({ status: "idle" });
-  const [view, setView] = useState<View>("Overview");
+  const [view, setView] = useState<OperatorView>("Overview");
+  const [opsView, setOpsView] = useState<OpsView>("Health & Metrics");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMessage, setActionMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [platformHealth, setPlatformHealth] = useState<PlatformHealth | null>(null);
@@ -429,8 +484,16 @@ function App() {
     sessionToken.current = null;
   }, []);
   useEffect(() => {
-    if (view !== "Overview") detailHeading.current?.focus();
-  }, [view]);
+    if (portal === "operator" && view !== "Overview") detailHeading.current?.focus();
+  }, [portal, view]);
+
+  function selectPortal(next: Portal) {
+    setPortal(next);
+    setMenuOpen(false);
+    const url = new URL(window.location.href);
+    url.searchParams.set("portal", next);
+    window.history.replaceState(null, "", url.toString());
+  }
 
   const tenantId = parseTenantId(tenantInput);
   const data = state.status === "ready" && state.data.tenantId === tenantId ? state.data : null;
@@ -538,18 +601,34 @@ function App() {
           </span>
           <div>
             <strong>H.E.R.B.I.E.</strong>
-            <span>Network control</span>
+            <span>{portalMeta[portal].subtitle}</span>
           </div>
         </div>
 
         <nav aria-label="Primary navigation">
-          {navigation.map((item, index) => (
+          {portal === "operator" ? operatorNav.map((item, index) => (
             <button
               aria-current={item === view ? "page" : undefined}
               className={item === view ? "nav-item active" : "nav-item"}
-              disabled={item !== "Overview" && item !== "Scaling & MapReduce" && !data}
+              disabled={item !== "Overview" && !data}
               key={item}
               onClick={() => setView(item)}
+              type="button"
+            >
+              <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+              {item}
+            </button>
+          )) : portal === "driver" ? (
+            <button aria-current="page" className="nav-item active" type="button">
+              <span aria-hidden="true">01</span>
+              Charging kiosk
+            </button>
+          ) : opsNav.map((item, index) => (
+            <button
+              aria-current={item === opsView ? "page" : undefined}
+              className={item === opsView ? "nav-item active" : "nav-item"}
+              key={item}
+              onClick={() => setOpsView(item)}
               type="button"
             >
               <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
@@ -561,7 +640,7 @@ function App() {
         <div className="sidebar-foot">
           <span className={data ? "pulse-dot snapshot-loaded" : "pulse-dot"} aria-hidden="true" />
           <div>
-            <strong>{data ? "Tenant snapshot loaded" : "No tenant snapshot"}</strong>
+            <strong>{data ? "Tenant snapshot loaded" : portalMeta[portal].label}</strong>
             <span>API workspace</span>
           </div>
         </div>
@@ -570,21 +649,58 @@ function App() {
       <main>
         <header className="topbar">
           <div>
-            <p className="eyebrow">Operator workspace / Tenant dashboard</p>
-            <h1>Charging operations</h1>
+            <p className="eyebrow">{portalMeta[portal].eyebrow}</p>
+            <h1>{portalMeta[portal].title}</h1>
           </div>
           <div className="topbar-actions">
-            <span className="snapshot-badge">{data ? "API snapshot" : "Tenant access"}</span>
+            <span className="snapshot-badge">{data ? "API snapshot" : portalMeta[portal].label}</span>
             <a
               className="outline-button"
               href="https://github.com/muhammadali182-q/herbie/blob/main/docs/product/traceability.md"
             >
               View evidence
             </a>
+            <div className="portal-switcher">
+              <button
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                aria-label="Switch portal"
+                className="outline-button portal-trigger"
+                onClick={() => setMenuOpen((open) => !open)}
+                type="button"
+              >
+                &#8943;
+              </button>
+              {menuOpen ? (
+                <div className="portal-menu" role="menu">
+                  {(["operator", "driver", "ops"] as const).map((key) => (
+                    <div className="portal-menu-row" key={key}>
+                      <button
+                        className={portal === key ? "portal-option active" : "portal-option"}
+                        onClick={() => selectPortal(key)}
+                        role="menuitem"
+                        type="button"
+                      >
+                        {portalMeta[key].label}
+                      </button>
+                      <a
+                        aria-label={`Open ${portalMeta[key].label} in new tab`}
+                        className="portal-popout"
+                        href={`/?portal=${key}`}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        &#8599;
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
         </header>
 
-        <form aria-labelledby="tenant-access" autoComplete="off" className="panel access-panel" onSubmit={handleSubmit} style={view === "Scaling & MapReduce" ? { display: "none" } : undefined}>
+        <form aria-labelledby="tenant-access" autoComplete="off" className="panel access-panel" onSubmit={handleSubmit} style={portal === "ops" ? { display: "none" } : undefined}>
           <h2 id="tenant-access">Load a tenant snapshot</h2>
           <p className="panel-note" id="token-hint">Paste a short-lived bearer token. It is cleared from the form when sent and is not saved.</p>
           <div className="access-fields">
@@ -665,52 +781,101 @@ function App() {
           ) : null}
         </form>
 
-        {view === "Scaling & MapReduce" ? (
-          <div className="workflow-stack">
-            <section aria-labelledby="platform-health-heading" className="panel">
-              <div className="panel-heading">
-                <div>
-                  <p className="eyebrow">Platform operations</p>
-                  <h2 id="platform-health-heading" ref={detailHeading} tabIndex={-1}>Platform health</h2>
+        {portal === "ops" ? (
+          opsView === "Health & Metrics" ? (
+            <div className="workflow-stack">
+              <section aria-labelledby="platform-health-heading" className="panel">
+                <div className="panel-heading">
+                  <div>
+                    <p className="eyebrow">Platform operations</p>
+                    <h2 id="platform-health-heading" ref={detailHeading} tabIndex={-1}>Platform health</h2>
+                  </div>
+                  <button
+                    className="outline-button"
+                    disabled={healthLoading}
+                    onClick={() => {
+                      setHealthLoading(true);
+                      void fetchPlatformHealth()
+                        .then(setPlatformHealth)
+                        .catch(() => setPlatformHealth({
+                          live: "unreachable",
+                          ready: "unreachable",
+                          readyOk: false,
+                          version: "-",
+                          protocol: "-",
+                          environment: "-",
+                          metrics: null,
+                        }))
+                        .finally(() => setHealthLoading(false));
+                    }}
+                    type="button"
+                  >
+                    {healthLoading ? "Checking..." : "Check platform health"}
+                  </button>
                 </div>
-                <button
-                  className="outline-button"
-                  disabled={healthLoading}
-                  onClick={() => {
-                    setHealthLoading(true);
-                    void fetchPlatformHealth()
-                      .then(setPlatformHealth)
-                      .catch(() => setPlatformHealth({
-                        live: "unreachable",
-                        ready: "unreachable",
-                        readyOk: false,
-                        version: "-",
-                        protocol: "-",
-                        environment: "-",
-                      }))
-                      .finally(() => setHealthLoading(false));
-                  }}
-                  type="button"
-                >
-                  {healthLoading ? "Checking..." : "Check platform health"}
-                </button>
-              </div>
-              {platformHealth ? (
-                <dl className="workflow-fields">
-                  <div><dt>Liveness</dt><dd>{platformHealth.live}</dd></div>
-                  <div><dt>Readiness</dt><dd>{platformHealth.ready}</dd></div>
-                  <div><dt>API version</dt><dd>{platformHealth.version}</dd></div>
-                  <div><dt>Protocol</dt><dd>{platformHealth.protocol}</dd></div>
-                  <div><dt>Environment</dt><dd>{platformHealth.environment}</dd></div>
-                </dl>
-              ) : <p className="panel-note">Click Check platform health to probe /health/live, /health/ready, and /api/v1/meta.</p>}
-            </section>
+                {platformHealth ? (
+                  <>
+                    <dl className="workflow-fields">
+                      <div><dt>Liveness</dt><dd>{platformHealth.live}</dd></div>
+                      <div><dt>Readiness</dt><dd>{platformHealth.ready}</dd></div>
+                      <div><dt>API version</dt><dd>{platformHealth.version}</dd></div>
+                      <div><dt>Protocol</dt><dd>{platformHealth.protocol}</dd></div>
+                      <div><dt>Environment</dt><dd>{platformHealth.environment}</dd></div>
+                    </dl>
+                    {platformHealth.metrics ? (
+                      <dl className="workflow-fields">
+                        <div><dt>Total requests</dt><dd>{numbers.format(platformHealth.metrics.total_requests)}</dd></div>
+                        <div><dt>2xx OK</dt><dd>{numbers.format(platformHealth.metrics.status_2xx)}</dd></div>
+                        <div><dt>4xx Client</dt><dd>{numbers.format(platformHealth.metrics.status_4xx)}</dd></div>
+                        <div><dt>429 Rate limited</dt><dd>{numbers.format(platformHealth.metrics.status_429)}</dd></div>
+                        <div><dt>5xx Server</dt><dd>{numbers.format(platformHealth.metrics.status_5xx)}</dd></div>
+                        <div><dt>Latency p50 / p95 / p99</dt><dd>{platformHealth.metrics.latency_p50_ms} / {platformHealth.metrics.latency_p95_ms} / {platformHealth.metrics.latency_p99_ms} ms</dd></div>
+                      </dl>
+                    ) : null}
+                  </>
+                ) : <p className="panel-note">Click Check platform health to probe /health/live, /health/ready, /api/v1/meta, and /api/v1/metrics.</p>}
+              </section>
+            </div>
+          ) : (
             <iframe
               src={scalingDashboardUrl}
               style={{ width: "100%", height: "80vh", border: 0 }}
               title="Scaling and MapReduce results"
             />
-          </div>
+          )
+        ) : portal === "driver" ? (
+          data ? (
+            <DriverPanel
+              busy={actionBusy}
+              data={data}
+              headingRef={detailHeading}
+              onFinalizeCharge={(sessionId) =>
+                runOperatorAction("Finalize receipt", (targetTenant, token) =>
+                  finalizeSessionCharge(targetTenant, token, sessionId),
+                )
+              }
+              onStartSession={(payload) =>
+                runOperatorAction("Start charging", (targetTenant, token) =>
+                  startChargingSession(targetTenant, token, payload),
+                )
+              }
+              onStopSession={(sessionId) =>
+                runOperatorAction("Stop charging", (targetTenant, token) =>
+                  stopChargingSession(targetTenant, token, sessionId),
+                )
+              }
+            />
+          ) : (
+            <section className="panel">
+              <div className="panel-heading">
+                <div>
+                  <p className="eyebrow">EV driver kiosk</p>
+                  <h2>Connect to an operator station</h2>
+                </div>
+              </div>
+              <p className="panel-note">Enter a tenant UUID and bearer token above to see available chargers and start a session.</p>
+            </section>
+          )
         ) : view === "Overview" ? (
           <>
             <section className="grid-summary" aria-label="Tenant fleet summary">
@@ -789,27 +954,6 @@ function App() {
               tariffs={data.tariffs}
             />
           </div>
-        ) : view === "Driver" && data ? (
-          <DriverPanel
-            busy={actionBusy}
-            data={data}
-            headingRef={detailHeading}
-            onFinalizeCharge={(sessionId) =>
-              runOperatorAction("Finalize receipt", (targetTenant, token) =>
-                finalizeSessionCharge(targetTenant, token, sessionId),
-              )
-            }
-            onStartSession={(payload) =>
-              runOperatorAction("Start charging", (targetTenant, token) =>
-                startChargingSession(targetTenant, token, payload),
-              )
-            }
-            onStopSession={(sessionId) =>
-              runOperatorAction("Stop charging", (targetTenant, token) =>
-                stopChargingSession(targetTenant, token, sessionId),
-              )
-            }
-          />
         ) : null}
 
         <footer>

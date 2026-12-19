@@ -72,6 +72,7 @@ function submit(tenantId: string, token = fakeToken) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
 });
 
 describe("tenant operator console", () => {
@@ -402,7 +403,7 @@ describe("tenant operator console", () => {
     expect(postCall?.[0]).toBe(`/api/v1/tenants/${tenantA}/sites`);
   });
 
-  it("supports starting and stopping sessions from the Driver tab", async () => {
+  it("supports starting and stopping sessions from the Driver portal", async () => {
     const fetchMock = vi.fn<typeof fetch>((input, init) => {
       if (typeof input !== "string") throw new Error("Expected string URL");
       const url = new URL(input, "http://localhost");
@@ -427,7 +428,9 @@ describe("tenant operator console", () => {
     submit(tenantA);
     await screen.findByText(`Loaded snapshot for tenant ${tenantA}.`);
 
-    fireEvent.click(screen.getByRole("button", { name: "Driver" }));
+    fireEvent.click(screen.getByRole("button", { name: "Switch portal" }));
+    expect(screen.getByRole("link", { name: "Open Driver Kiosk in new tab" })).toHaveAttribute("href", "/?portal=driver");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Driver Kiosk" }));
     expect(screen.getByRole("heading", { name: "Driver" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Start charging" }));
@@ -441,23 +444,33 @@ describe("tenant operator console", () => {
     expect(headers?.["Idempotency-Key"]).toBeTruthy();
   });
 
-  it("renders the Scaling & MapReduce tab and probes platform health on demand", async () => {
+  it("switches to Platform Ops portal, probes health and metrics, and shows Scaling & MapReduce", async () => {
     const fetchMock = vi.fn<typeof fetch>((input) => {
       if (input === "/health/live") return Promise.resolve(Response.json({ status: "ok", service: "api", version: "0.1.0", environment: "local" }));
       if (input === "/health/ready") return Promise.resolve(Response.json({ status: "ready", service: "api", version: "0.1.0", environment: "local" }));
       if (input === "/api/v1/meta") return Promise.resolve(Response.json({ name: "H.E.R.B.I.E.", version: "0.1.0", protocol: "simplified-mqtt-v1", phase: "foundation" }));
+      if (input === "/api/v1/metrics") {
+        return Promise.resolve(Response.json({
+          total_requests: 42, status_2xx: 40, status_4xx: 2, status_429: 1, status_5xx: 0,
+          latency_p50_ms: 4.5, latency_p95_ms: 18.2, latency_p99_ms: 25.0,
+        }));
+      }
       throw new Error("Unexpected path");
     });
     vi.stubGlobal("fetch", fetchMock);
 
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Scaling & MapReduce" }));
-    expect(screen.getByTitle("Scaling and MapReduce results")).toHaveAttribute("src", "http://127.0.0.1:8050");
+    fireEvent.click(screen.getByRole("button", { name: "Switch portal" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Platform Ops" }));
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Check platform health" }));
     expect(await screen.findByText("simplified-mqtt-v1")).toBeInTheDocument();
     expect(screen.getByText("ready")).toBeInTheDocument();
+    expect(screen.getByText("42")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Scaling & MapReduce" }));
+    expect(screen.getByTitle("Scaling and MapReduce results")).toHaveAttribute("src", "http://127.0.0.1:8050");
   });
 
   it("downloads tenant JSON export when clicking Export JSON", async () => {
