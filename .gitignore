@@ -35,6 +35,7 @@ crash.log
 # Local service data and evidence
 .data/
 artifacts/raw/
+demo-archive/
 *.log
 
 # Editors and operating systems

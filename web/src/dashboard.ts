@@ -111,14 +111,6 @@ export type ConnectorAlert = {
   detail: string;
 };
 
-export type ActionHandlers = {
-  onSaveSite: (payload: { name: string; power_limit_w: number; offline_alert_after_s: number | null }) => Promise<void>;
-  onSaveCharger: (payload: { site_id: string; name: string; power_limit_w: number; connector_limit_w: number }) => Promise<void>;
-  onCreateTariff: (payload: { name: string; currency: string; energy_minor_per_kwh: number; session_fee_minor: number }) => Promise<void>;
-  onFinalizeCharge: (sessionId: string) => Promise<void>;
-  onFinalizeInvoice: (periodStart: string, periodEnd: string) => Promise<void>;
-};
-
 export class DashboardHttpError extends Error {
   constructor(readonly status: number, readonly detail?: string) {
     super(detail ? `Dashboard request failed (HTTP ${status}): ${detail}` : `Dashboard request failed (HTTP ${status}).`);

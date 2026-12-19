@@ -4,22 +4,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>H.E.R.B.I.E. Elasticity &amp; Analytics</title>
 <style>
-:root{color-scheme:light;--bg:#f6f6f4;--card:#fff;--ink:#191919;--muted:#666;--line:#e4e4e0;--c1:#257de0;--c2:#f47230;--c3:#00b894}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101010;--card:#191919;--ink:#efefef;--muted:#9c9c9c;--line:#2e2e2e;--c1:#338ced;--c2:#e76624;--c3:#00a888}}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+:root{color-scheme:light;--bg:#f5f5f7;--card:#ffffff;--ink:#111827;--muted:#4b5563;--line:#e5e7eb;--c1:#2563eb;--c2:#c2410c;--c3:#0f766e;--shadow:0 1px 2px rgba(17,24,39,.04),0 4px 12px rgba(17,24,39,.03)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111318;--card:#1a1d24;--ink:#f3f4f6;--muted:#b0b7c3;--line:#2b303b;--c1:#60a5fa;--c2:#fb923c;--c3:#2dd4bf;--shadow:0 1px 3px rgba(0,0,0,.35)}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif}
 main{max-width:980px;margin:auto;padding:24px 16px}
-h1{font-size:22px;margin:0}h2{font-size:17px;margin:28px 0 8px}h3{font-size:14px;margin:0 0 4px}
+h1{font-size:22px;font-weight:650;letter-spacing:-.02em;margin:0}h2{font-size:16px;font-weight:640;margin:28px 0 8px}h3{font-size:14px;font-weight:600;margin:0 0 6px}
 p{color:var(--muted);margin:4px 0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0;overflow-x:auto}
-.tiles{display:flex;gap:10px;flex-wrap:wrap}.tiles .card{flex:1;min-width:150px;margin:0}
-.big{font-size:28px;font-weight:600}
-.key{display:inline-block;width:12px;height:3px;margin:0 6px 3px 0}
+.card{background:var(--card);border:0;border-radius:10px;box-shadow:var(--shadow);padding:16px 18px;margin:12px 0;overflow-x:auto}
+.tiles{display:flex;gap:12px;flex-wrap:wrap}.tiles .card{flex:1;min-width:150px;margin:0}
+.big{font-size:28px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.key{display:inline-block;width:12px;height:3px;border-radius:2px;margin:0 6px 3px 0}
 .legend span{margin-right:16px;color:var(--muted);font-size:13px}
-table{border-collapse:collapse;width:100%}td,th{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right}
 td:first-child,th:first-child{text-align:left}
 svg{width:100%;height:auto;display:block}
 text{fill:var(--muted);font-size:11px}
-.tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;display:none}
+.tip{position:fixed;pointer-events:none;background:var(--card);border:0;border-radius:8px;box-shadow:0 4px 18px rgba(17,24,39,.14);padding:8px 10px;font-size:13px;display:none}
 </style>
 <main>
 <h1>H.E.R.B.I.E: autoscaling and MapReduce</h1>
