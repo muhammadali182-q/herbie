@@ -3,7 +3,8 @@
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from typing import Annotated
+from datetime import UTC, datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
 import structlog
@@ -32,7 +33,7 @@ from herbie.domain.sessions import (
     SessionStore,
     StartSession,
 )
-from herbie.telemetry.contracts import TelemetryEvent
+from herbie.telemetry.contracts import ChargerStatus, TelemetryEvent
 from herbie.telemetry.repository import StoredTelemetry, TelemetryRepository
 from herbie.tenancy.auth import InvalidToken, Principal, TokenVerifier
 from herbie.tenancy.fleet import (
@@ -60,6 +61,17 @@ logger = structlog.get_logger("herbie.tenancy")
 class Page[T](BaseModel):
     items: list[T]
     next_cursor: str | None = None
+
+
+class ConnectorAlert(BaseModel):
+    kind: Literal["faulted", "offline"]
+    site_id: UUID
+    site_name: str
+    charger_id: UUID
+    charger_name: str
+    connector_id: int
+    occurred_at: datetime
+    detail: str
 
 
 def _cursor_value(tenant_id: UUID, resource: str, cursor: str) -> str:
@@ -112,6 +124,56 @@ def _latest_in_fleet(
         and reading.event.tenant_id == tenant_id
         and (reading.event.charger_id, reading.event.connector_id) in allowed
     ]
+
+
+def _detect_alerts(
+    tenant_id: UUID,
+    sites: list[Site],
+    chargers: list[Charger],
+    readings: list[StoredTelemetry | None],
+    now: datetime,
+) -> list[ConnectorAlert]:
+    sites_by_id = {site.id: site for site in sites}
+    chargers_by_id = {charger.id: charger for charger in chargers}
+    events = _latest_in_fleet(tenant_id, chargers, readings)
+    found: list[ConnectorAlert] = []
+
+    for event in events:
+        charger = chargers_by_id[event.charger_id]
+        site = sites_by_id.get(charger.site_id)
+        if site is None:
+            continue
+        if event.payload.status == ChargerStatus.FAULTED:
+            found.append(
+                ConnectorAlert(
+                    kind="faulted",
+                    site_id=site.id,
+                    site_name=site.name,
+                    charger_id=charger.id,
+                    charger_name=charger.name,
+                    connector_id=event.connector_id,
+                    occurred_at=event.occurred_at,
+                    detail="Charger reported faulted status",
+                )
+            )
+        if site.offline_alert_after_s is not None:
+            age_s = int((now - event.occurred_at).total_seconds())
+            if age_s > site.offline_alert_after_s:
+                found.append(
+                    ConnectorAlert(
+                        kind="offline",
+                        site_id=site.id,
+                        site_name=site.name,
+                        charger_id=charger.id,
+                        charger_name=charger.name,
+                        connector_id=event.connector_id,
+                        occurred_at=event.occurred_at,
+                        detail=(
+                            f"Last reading {age_s}s ago (threshold {site.offline_alert_after_s}s)"
+                        ),
+                    )
+                )
+    return found
 
 
 def tenant_router(
@@ -347,5 +409,23 @@ def tenant_router(
         except (BotoCoreError, ClientError):
             raise HTTPException(503, "Telemetry database unavailable") from None
         return Page(items=_latest_in_fleet(resolved, [charger], readings))
+
+    @router.get("/alerts")
+    async def alerts(tenant_id: UUID, principal: Verified) -> Page[ConnectorAlert]:
+        async with scoped(principal, tenant_id) as tx:
+            resolved = tx.tenant_id
+            tenant_sites = await tx.sites(None, 1000)
+            tenant_chargers = await tx.chargers(None, 1000)
+        if not tenant_chargers:
+            return Page(items=[])
+        try:
+            readings = await telemetry().list_latest_for_tenant(resolved)
+        except (BotoCoreError, ClientError):
+            raise HTTPException(503, "Telemetry database unavailable") from None
+        return Page(
+            items=_detect_alerts(
+                resolved, tenant_sites, tenant_chargers, list(readings), datetime.now(UTC)
+            )
+        )
 
     return router
