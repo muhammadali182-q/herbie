@@ -692,11 +692,11 @@ footer {
 
 .ops-frame {
   width: 100%;
-  height: calc(100vh - 150px);
   min-height: 620px;
   border: 0;
   border-radius: 10px;
   background: var(--canvas);
+  overflow: hidden;
 }
 
 .site-list article {

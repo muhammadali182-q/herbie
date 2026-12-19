@@ -486,6 +486,7 @@ function App() {
   const [lastLoadedAt, setLastLoadedAt] = useState<string | null>(null);
   const [platformHealth, setPlatformHealth] = useState<PlatformHealth | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
+  const [frameHeight, setFrameHeight] = useState(1450);
   const tokenInput = useRef<HTMLInputElement>(null);
   const sessionToken = useRef<string | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
@@ -517,6 +518,23 @@ function App() {
       document.removeEventListener("mousedown", onMouseDown);
     };
   }, [menuOpen]);
+  useEffect(() => {
+    function onMessage(event: MessageEvent<unknown>) {
+      if (
+        typeof event.data === "object" &&
+        event.data !== null &&
+        "type" in event.data &&
+        event.data.type === "herbie-frame-height" &&
+        "height" in event.data &&
+        typeof event.data.height === "number" &&
+        event.data.height > 200
+      ) {
+        setFrameHeight(event.data.height + 24);
+      }
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
 
   function selectPortal(next: Portal) {
     setPortal(next);
@@ -919,7 +937,9 @@ function App() {
           ) : (
             <iframe
               className="ops-frame"
+              scrolling="no"
               src={scalingDashboardUrl}
+              style={{ height: `${frameHeight}px` }}
               title="Scaling and MapReduce results"
             />
           )

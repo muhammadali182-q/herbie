@@ -8,9 +8,8 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#f5f5f7;--card:#ffffff;--ink:#111827;--muted:#4b5563;--line:#eceef2;--c1:#2563eb;--c2:#c2410c;--c3:#0f766e;--shadow:0 1px 2px rgba(17,24,39,.04),0 4px 12px rgba(17,24,39,.03)}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111318;--card:#1a1d24;--ink:#f3f4f6;--muted:#b0b7c3;--line:#2b303b;--c1:#60a5fa;--c2:#fb923c;--c3:#2dd4bf;--shadow:0 1px 3px rgba(0,0,0,.35)}}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-main{max-width:100%;margin:0;padding:8px 4px 24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}
+main{max-width:100%;margin:0;padding:4px 2px 24px}
 h1{font-size:22px;font-weight:650;letter-spacing:-.02em;margin:0}h2{font-size:16px;font-weight:640;margin:28px 0 8px}h3{font-size:14px;font-weight:600;margin:0 0 6px}
 p{color:var(--muted);margin:4px 0}
 .card{background:var(--card);border:0;border-radius:10px;box-shadow:var(--shadow);padding:16px 18px;margin:12px 0;overflow-x:auto}
@@ -102,6 +101,9 @@ async function refresh(){
     for(const [k,draw] of [["live",live],["runs",compare],["mapreduce",mapreduce]]){
       const text=JSON.stringify(data[k]);
       if(seen[k]!==text){seen[k]=text;draw(data[k])}
+    }
+    if(window.parent!==window){
+      window.parent.postMessage({type:"herbie-frame-height",height:document.documentElement.scrollHeight},"*");
     }
   }catch(e){}
   setTimeout(refresh,3000);
